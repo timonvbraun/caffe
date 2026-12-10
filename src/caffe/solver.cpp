@@ -88,9 +88,8 @@ Solver::Solver(Net net, ExecutionContext context,
       context_(std::move(context)),
       parameters_(std::move(parameters)),
       loss_blob_(std::move(options.loss_blob)) {
-  if (parameters_.size() != 1) {
-    throw std::invalid_argument(
-        "Solver currently requires exactly one parameter");
+  if (parameters_.empty()) {
+    throw std::invalid_argument("Solver requires at least one parameter");
   }
   const auto& definition = net_.definition();
   if (definition.outputs.size() != 1 || definition.outputs[0] != loss_blob_) {

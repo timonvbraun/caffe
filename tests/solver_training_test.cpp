@@ -90,20 +90,37 @@ int main(int argc, char** argv) {
     return EXIT_FAILURE;
   }
 
-  try {
-    caffe::Solver multi_parameter_solver(
-        caffe::Net({"two_parameters",
-                    {"x", "weight", "unused", "target"},
-                    {{"project", "Linear", {"x", "weight"}, {"prediction"}},
-                     {"loss", "MeanSquaredError", {"prediction", "target"},
-                      {"loss"}}},
-                    {"loss"}}),
-        context,
-        {{"weight", make_blob(backend, device, {1, 1}, {0.0F})},
-         {"unused", make_blob(backend, device, {1, 1}, {0.0F})}},
-        {"loss", {0.1F, 0.9F, 0.999F, 1.0e-8F, 0.0F}});
+  caffe::Blob first_weight = make_blob(backend, device, {1, 1}, {0.5F});
+  caffe::Blob second_weight = make_blob(backend, device, {1, 1}, {0.5F});
+  caffe::Solver multi_parameter_solver(
+      caffe::Net({"two_layer_regression",
+                  {"x", "first_weight", "second_weight", "target"},
+                  {{"first_project", "Linear", {"x", "first_weight"},
+                    {"hidden"}},
+                   {"second_project", "Linear", {"hidden", "second_weight"},
+                    {"prediction"}},
+                   {"loss", "MeanSquaredError", {"prediction", "target"},
+                    {"loss"}}},
+                  {"loss"}}),
+      context,
+      {{"first_weight", first_weight}, {"second_weight", second_weight}},
+      {"loss", {0.05F, 0.9F, 0.999F, 1.0e-8F, 0.0F}});
+
+  const float multi_initial_loss = scalar(multi_parameter_solver.step(batch));
+  for (int iteration = 1; iteration < 200; ++iteration) {
+    final_loss = scalar(multi_parameter_solver.step(batch));
+  }
+  if (std::fabs(multi_initial_loss - 18.90625F) > 1.0e-5F ||
+      final_loss >= 1.0e-6F || multi_parameter_solver.iteration() != 200 ||
+      !multi_parameter_solver.parameter("first_weight")
+           .shares_storage_with(first_weight) ||
+      !multi_parameter_solver.parameter("second_weight")
+           .shares_storage_with(second_weight) ||
+      std::fabs(scalar(multi_parameter_solver.parameter("first_weight")) -
+                0.5F) < 1.0e-3F ||
+      std::fabs(scalar(multi_parameter_solver.parameter("second_weight")) -
+                0.5F) < 1.0e-3F) {
     return EXIT_FAILURE;
-  } catch (const std::invalid_argument&) {
   }
 
   return EXIT_SUCCESS;
