@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -81,6 +82,36 @@ class Blob {
     }
   }
 
+  static Blob allocate_cpu(DType dtype, std::vector<std::int64_t> shape) {
+    Blob result(dtype, std::move(shape));
+    if (result.byte_size_ > std::numeric_limits<std::size_t>::max()) {
+      throw std::overflow_error("Blob byte size exceeds CPU address space");
+    }
+    result.cpu_storage_ =
+        std::make_shared<CpuStorage>(static_cast<std::size_t>(result.byte_size_));
+    return result;
+  }
+
+  void* mutable_cpu_data() {
+    if (!cpu_storage_) {
+      throw std::logic_error("Blob has no CPU storage");
+    }
+    if (byte_size_ == 0) {
+      return nullptr;
+    }
+    return cpu_storage_->bytes.data() + storage_byte_offset();
+  }
+
+  const void* cpu_data() const {
+    if (!cpu_storage_) {
+      throw std::logic_error("Blob has no CPU storage");
+    }
+    if (byte_size_ == 0) {
+      return nullptr;
+    }
+    return cpu_storage_->bytes.data() + storage_byte_offset();
+  }
+
   DType dtype() const { return dtype_; }
   const std::vector<std::int64_t>& shape() const { return shape_; }
   const std::vector<std::uint64_t>& strides() const { return strides_; }
@@ -125,6 +156,7 @@ class Blob {
     Blob result(dtype_, shape);
     result.strides_ = strides_;
     result.storage_offset_ = storage_offset_ + relative_offset;
+    result.cpu_storage_ = cpu_storage_;
     return result;
   }
 
@@ -143,12 +175,23 @@ class Blob {
   }
 
  private:
+  struct CpuStorage {
+    explicit CpuStorage(std::size_t byte_size) : bytes(byte_size) {}
+
+    std::vector<std::uint8_t> bytes;
+  };
+
+  std::size_t storage_byte_offset() const {
+    return static_cast<std::size_t>(storage_offset_ * dtype_size(dtype_));
+  }
+
   DType dtype_;
   std::vector<std::int64_t> shape_;
   std::vector<std::uint64_t> strides_;
   std::uint64_t element_count_;
   std::uint64_t byte_size_;
   std::uint64_t storage_offset_ = 0;
+  std::shared_ptr<CpuStorage> cpu_storage_;
 };
 
 }  // namespace caffe::modern

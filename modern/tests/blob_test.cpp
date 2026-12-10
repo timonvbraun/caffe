@@ -7,7 +7,41 @@
 #include <vector>
 
 int main() {
+  const caffe::modern::Blob surviving_slice = [] {
+    caffe::modern::Blob owner = caffe::modern::Blob::allocate_cpu(
+        caffe::modern::DType::kUInt8, {2, 3});
+    auto* owner_data = static_cast<std::uint8_t*>(owner.mutable_cpu_data());
+    owner_data[1] = 7;
+
+    caffe::modern::Blob slice = owner.slice({0, 1}, {2, 2});
+    auto* slice_data = static_cast<std::uint8_t*>(slice.mutable_cpu_data());
+    if (slice_data[0] != 7) {
+      throw std::runtime_error("CPU slice does not alias its parent");
+    }
+    slice_data[0] = 11;
+    if (owner_data[1] != 11) {
+      throw std::runtime_error("CPU parent does not alias its slice");
+    }
+    return slice;
+  }();
+  if (*static_cast<const std::uint8_t*>(surviving_slice.cpu_data()) != 11) {
+    return EXIT_FAILURE;
+  }
+
+  const caffe::modern::Blob allocated = caffe::modern::Blob::allocate_cpu(
+      caffe::modern::DType::kUInt8, {2, 3});
+  caffe::modern::Blob empty_boundary = allocated.slice({2, 3}, {0, 0});
+  if (empty_boundary.cpu_data() != nullptr ||
+      empty_boundary.mutable_cpu_data() != nullptr) {
+    return EXIT_FAILURE;
+  }
+
   const caffe::modern::Blob blob(caffe::modern::DType::kFloat32, {2, 3, 4});
+  try {
+    (void)blob.cpu_data();
+    return EXIT_FAILURE;
+  } catch (const std::logic_error&) {
+  }
 
   if (blob.dtype() != caffe::modern::DType::kFloat32) {
     return EXIT_FAILURE;
