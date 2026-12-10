@@ -39,6 +39,7 @@ class BackendRegistry {
 };
 
 std::unique_ptr<Backend> make_cpu_backend();
+std::unique_ptr<Backend> make_cuda_backend();
 
 }  // namespace caffe
 

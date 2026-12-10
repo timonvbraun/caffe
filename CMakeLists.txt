@@ -4,7 +4,7 @@ project(Caffe VERSION 1.0.0 LANGUAGES CXX)
 include(CMakePackageConfigHelpers)
 include(GNUInstallDirs)
 
-option(CAFFE_ENABLE_CUDA "Build the CUDA backend prerequisite probe" OFF)
+option(CAFFE_ENABLE_CUDA "Build the CUDA backend and prerequisite probe" OFF)
 option(CAFFE_BUILD_TESTS "Build Caffe tests" ON)
 set(CAFFE_CUDA_ARCHITECTURES "86" CACHE STRING
     "CUDA architectures used by Caffe CUDA targets")
@@ -34,6 +34,13 @@ if(CAFFE_ENABLE_CUDA)
   enable_language(CUDA)
   find_package(CUDAToolkit 12.0 REQUIRED)
 
+  target_sources(caffe PRIVATE src/caffe/cuda_backend.cu)
+  target_link_libraries(caffe PRIVATE CUDA::cudart)
+  set_target_properties(caffe PROPERTIES
+    CUDA_ARCHITECTURES "${CAFFE_CUDA_ARCHITECTURES}"
+    CUDA_EXTENSIONS OFF
+    CUDA_SEPARABLE_COMPILATION OFF)
+
   add_executable(caffe_cuda_probe tools/cuda_probe.cu)
   target_compile_features(caffe_cuda_probe PRIVATE cxx_std_17 cuda_std_17)
   target_link_libraries(caffe_cuda_probe
@@ -42,6 +49,8 @@ if(CAFFE_ENABLE_CUDA)
     CUDA_ARCHITECTURES "${CAFFE_CUDA_ARCHITECTURES}"
     CUDA_EXTENSIONS OFF
     CUDA_SEPARABLE_COMPILATION OFF)
+else()
+  target_sources(caffe PRIVATE src/caffe/cuda_backend_stub.cpp)
 endif()
 
 if(CAFFE_BUILD_TESTS)
@@ -62,12 +71,24 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(backend_registry_test PRIVATE caffe)
   add_test(NAME backend_registry COMMAND backend_registry_test)
 
+  if(NOT CAFFE_ENABLE_CUDA)
+    add_executable(cuda_backend_stub_test tests/cuda_backend_stub_test.cpp)
+    target_compile_features(cuda_backend_stub_test PRIVATE cxx_std_17)
+    target_link_libraries(cuda_backend_stub_test PRIVATE caffe)
+    add_test(NAME cuda_backend_stub COMMAND cuda_backend_stub_test)
+  endif()
+
   add_test(
     NAME cli_version
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_version_test.sh
             $<TARGET_FILE:caffe_cli> ${PROJECT_VERSION})
 
   if(CAFFE_ENABLE_CUDA)
+    add_executable(cuda_backend_test tests/cuda_backend_test.cpp)
+    target_compile_features(cuda_backend_test PRIVATE cxx_std_17)
+    target_link_libraries(cuda_backend_test PRIVATE caffe)
+    add_test(NAME cuda_backend COMMAND cuda_backend_test)
+
     add_test(
       NAME cuda_probe
       COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/cuda_probe_test.sh

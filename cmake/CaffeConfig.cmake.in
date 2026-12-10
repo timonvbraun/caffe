@@ -1,4 +1,9 @@
 @PACKAGE_INIT@
 
+if(@CAFFE_ENABLE_CUDA@)
+  include(CMakeFindDependencyMacro)
+  find_dependency(CUDAToolkit 12.0)
+endif()
+
 include("${CMAKE_CURRENT_LIST_DIR}/CaffeTargets.cmake")
 check_required_components(Caffe)
