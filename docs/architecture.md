@@ -246,9 +246,11 @@ Acceptance:
 - Locked model revisions and dependency hashes.
 - Reconfirm official access, model terms, and payload hashes before each download.
 
-### 1. One graph, two backends
+### 1. Replace the root build, then one graph on two backends
 
-Replacement CMake targets; `Blob`; registries; graph validation; CPU/CUDA `Linear`, `Add`, and simple loss; `caffe inspect` and `caffe run`. Gate on CPU/CUDA parity, intermediate inspection, malformed-graph rejection, and CPU-only build.
+Fold the tested bootstrap code out of `modern/` into the repository root. Replace the historical root CMake graph rather than adding compatibility options. Delete MATLAB, Docker, obsolete Makefiles/installers, and irrelevant build targets in the same migration sequence. Keep one native library, one CLI, focused tests, install/package metadata, and documentation. A CPU-only root build and a CUDA root build must both configure without traversing deleted legacy dependencies.
+
+Then deliver `Blob`, registries, graph validation, CPU/CUDA `Linear`, `Add`, and simple loss plus `caffe inspect` and `caffe run`. Gate on CPU/CUDA parity, intermediate inspection, malformed-graph rejection, and CPU-only build.
 
 ### 2. Training
 
@@ -288,9 +290,19 @@ Every acceptance run records Git commit/dirty state, executable hash, compiler/d
 
 ## Active historical surface
 
-Retain license/attribution, Git history, conceptual vocabulary, named dataflow, declarative networks, explicit training, gradient-check practice, and CPU/GPU parity. Replace the build, `SyncedMemory`, templated blobs, global mode, CPU/GPU virtual split, static macros, protobuf coupling, solver serialization, Boost.Python, and documentation deployment.
+Retain license/attribution, Git history, conceptual vocabulary, named dataflow, declarative networks, explicit training, gradient-check practice, and CPU/GPU parity. Replace the root build, `SyncedMemory`, templated blobs, global mode, CPU/GPU virtual split, static macros, protobuf coupling, solver serialization, Boost.Python, and documentation deployment.
 
-Remove obsolete integrations from the active build immediately. Delete historical source only after replacement gates pass; keep the baseline linked through Git history. Source remaining in the tree is not evidence that behavior is supported.
+There is no long-lived `modern/` product and no parallel legacy build. Move each verified native component into the root layout as soon as its prerequisites are understood, make the root build green, then remove the bootstrap directory.
+
+Delete rather than merely disable:
+
+- MATLAB bindings, examples, tests, and data.
+- Dockerfiles, Docker scripts, and Docker-specific examples.
+- Historical Makefiles and dependency-install scripts once root CMake covers their required behavior.
+- Obsolete CI configurations, model-zoo helpers, generated documentation assets, and convenience targets unrelated to building, testing, installing, or documenting the new runtime.
+- Legacy Python execution/model APIs. Replace them later with an optional thin native binding; keep offline converter and dataset tools separate.
+
+Delete historical runtime source after its replacement gate passes; keep the baseline linked through Git history. Source remaining in the tree is not evidence that behavior is supported.
 
 ## Documentation publication
 

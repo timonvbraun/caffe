@@ -10,6 +10,17 @@ This fork is a deliberate modernization of BVLC Caffe. Preserve the original pro
 - Complete one coherent vertical slice at a time. Test it, independently review it, commit it, and push it before starting the next slice.
 - Keep architecture, acceptance criteria, model support, conversion formats, and operational instructions in this repository.
 
+## One build, not a parallel modernization
+
+- The repository-root `CMakeLists.txt` is the only supported build entry point. `modern/` was a bootstrap probe and must be folded into the root, then removed.
+- Fix the root build and tests in dependency order. Do not preserve a second legacy build, a compatibility build, or special probe-only build indefinitely.
+- Delete MATLAB support and its tests.
+- Delete Docker files, container scripts, and Docker-specific examples.
+- Delete obsolete Makefiles, CI installers, model-zoo helpers, uninstall/lint convenience targets, and other irrelevant build targets rather than carrying disabled switches.
+- Keep the native library, one CLI, focused tests, install/package metadata, and documentation build. Add targets only when a required executable behavior needs them.
+- Python is optional and thin: bindings expose the native `Blob`, `Layer`, `Net`, `Solver`, and runtime calls. Python must not own graph semantics, execution, training, model logic, or a second API hierarchy.
+- Converter and dataset-preparation scripts may remain standalone Python tools; they are not runtime bindings.
+
 ## Required acceptance evidence
 
 Do not call a feature supported until the corresponding command has actually run.
