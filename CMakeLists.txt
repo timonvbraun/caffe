@@ -20,6 +20,14 @@ set_target_properties(caffe PROPERTIES
   CXX_EXTENSIONS OFF
   EXPORT_NAME caffe)
 
+add_executable(caffe_cli tools/caffe.cpp)
+target_compile_features(caffe_cli PRIVATE cxx_std_17)
+target_compile_definitions(caffe_cli PRIVATE CAFFE_VERSION="${PROJECT_VERSION}")
+target_link_libraries(caffe_cli PRIVATE caffe)
+set_target_properties(caffe_cli PROPERTIES
+  CXX_EXTENSIONS OFF
+  OUTPUT_NAME caffe)
+
 if(CAFFE_ENABLE_CUDA)
   enable_language(CUDA)
   find_package(CUDAToolkit 12.0 REQUIRED)
@@ -47,6 +55,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(numeric_check_test PRIVATE caffe)
   add_test(NAME numeric_check COMMAND numeric_check_test)
 
+  add_test(
+    NAME cli_version
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_version_test.sh
+            $<TARGET_FILE:caffe_cli> ${PROJECT_VERSION})
+
   if(CAFFE_ENABLE_CUDA)
     add_test(
       NAME cuda_probe
@@ -55,7 +68,7 @@ if(CAFFE_BUILD_TESTS)
   endif()
 endif()
 
-install(TARGETS caffe
+install(TARGETS caffe caffe_cli
   EXPORT CaffeTargets
   ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}

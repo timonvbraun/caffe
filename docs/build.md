@@ -42,4 +42,9 @@ cmake --install build-cpu --prefix /path/to/prefix
 ```
 
 The install contains the native `caffe` archive, public Blob and numerical-check
-headers, and a `CaffeConfig.cmake` package exporting `Caffe::caffe`.
+headers, a `CaffeConfig.cmake` package exporting `Caffe::caffe`, and the native
+`caffe` command. Verify the installed command with:
+
+```sh
+/path/to/prefix/bin/caffe --version
+```

@@ -7,6 +7,7 @@ This repository is a deliberate modernization of [BVLC Caffe](https://github.com
 Modernization is in progress. The repository-root CMake build currently provides:
 
 - a small native C++ library with the initial runtime-typed `Blob`;
+- an installable native `caffe` CLI with version reporting;
 - checked numerical helpers;
 - CPU-only configuration with no CUDA discovery;
 - an optional CUDA 12 prerequisite probe covering allocation, a custom kernel, and cuBLAS FP32/BF16 matrix multiplication;
