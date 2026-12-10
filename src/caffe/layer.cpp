@@ -86,6 +86,52 @@ Blob LinearLayer::forward(const ExecutionContext& context, const Blob& input,
   return output;
 }
 
+std::pair<Blob, Blob> LinearLayer::backward(
+    const ExecutionContext& context, const Blob& input, const Blob& weight,
+    const Blob& output_gradient) const {
+  if (input.dtype() != DType::kFloat32 || weight.dtype() != DType::kFloat32 ||
+      output_gradient.dtype() != DType::kFloat32) {
+    throw std::invalid_argument("Linear backward v1 requires FP32 inputs");
+  }
+  if (input.shape().empty() || weight.shape().size() != 2 ||
+      input.shape().back() != weight.shape()[1]) {
+    throw std::invalid_argument(
+        "Linear backward input and weight shapes are incompatible");
+  }
+  std::vector<std::int64_t> expected_gradient_shape = input.shape();
+  expected_gradient_shape.back() = weight.shape()[0];
+  if (output_gradient.shape() != expected_gradient_shape) {
+    throw std::invalid_argument(
+        "Linear backward output gradient shape is incompatible");
+  }
+  if (!input.is_contiguous() || !weight.is_contiguous() ||
+      !output_gradient.is_contiguous()) {
+    throw std::invalid_argument("Linear backward inputs must be contiguous");
+  }
+  if (input.device() != context.device() || weight.device() != context.device() ||
+      output_gradient.device() != context.device()) {
+    throw std::invalid_argument(
+        "Linear backward inputs must be on the execution device");
+  }
+
+  Blob input_gradient = Blob::allocate(context.backend(), context.device(),
+                                       DType::kFloat32, input.shape());
+  Blob weight_gradient = Blob::allocate(context.backend(), context.device(),
+                                        DType::kFloat32, weight.shape());
+  const KernelRequest request{"LinearBackward",
+                              1,
+                              DType::kFloat32,
+                              {input.shape(), weight.shape(),
+                               output_gradient.shape()},
+                              {input.shape(), weight.shape()},
+                              context.device(),
+                              ExecutionMode::kTraining,
+                              true};
+  context.execute(request, {&input, &weight, &output_gradient},
+                  {&input_gradient, &weight_gradient});
+  return {std::move(input_gradient), std::move(weight_gradient)};
+}
+
 Blob MeanSquaredErrorLayer::forward(const ExecutionContext& context,
                                     const Blob& prediction,
                                     const Blob& target) const {

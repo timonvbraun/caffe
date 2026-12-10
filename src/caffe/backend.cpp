@@ -125,6 +125,88 @@ class CpuLinearKernel final : public PreparedKernel {
   KernelRequest request_;
 };
 
+class CpuLinearBackwardKernel final : public PreparedKernel {
+ public:
+  explicit CpuLinearBackwardKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 3 || outputs.size() != 2 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || inputs[2] == nullptr ||
+        outputs[0] == nullptr || outputs[1] == nullptr) {
+      throw std::invalid_argument(
+          "LinearBackward v1 received invalid execution arguments");
+    }
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+      require_blob(*inputs[index], request_.input_shapes[index]);
+    }
+    for (std::size_t index = 0; index < outputs.size(); ++index) {
+      require_blob(*outputs[index], request_.output_shapes[index]);
+    }
+    for (const Blob* input : inputs) {
+      for (const Blob* output : outputs) {
+        if (storage_ranges_overlap(*input, *output)) {
+          throw std::invalid_argument(
+              "LinearBackward v1 input and output storage overlap");
+        }
+      }
+    }
+    if (storage_ranges_overlap(*outputs[0], *outputs[1])) {
+      throw std::invalid_argument("LinearBackward v1 output storage overlaps");
+    }
+
+    const auto* input = static_cast<const float*>(inputs[0]->cpu_data());
+    const auto* weight = static_cast<const float*>(inputs[1]->cpu_data());
+    const auto* output_gradient =
+        static_cast<const float*>(inputs[2]->cpu_data());
+    auto* input_gradient = static_cast<float*>(outputs[0]->mutable_cpu_data());
+    auto* weight_gradient =
+        static_cast<float*>(outputs[1]->mutable_cpu_data());
+    const std::uint64_t input_features =
+        static_cast<std::uint64_t>(request_.input_shapes[1][1]);
+    const std::uint64_t output_features =
+        static_cast<std::uint64_t>(request_.input_shapes[1][0]);
+    const std::uint64_t rows = input_features == 0
+                                   ? 0
+                                   : inputs[0]->element_count() / input_features;
+    for (std::uint64_t row = 0; row < rows; ++row) {
+      for (std::uint64_t in = 0; in < input_features; ++in) {
+        float sum = 0.0F;
+        for (std::uint64_t out = 0; out < output_features; ++out) {
+          sum += output_gradient[row * output_features + out] *
+                 weight[out * input_features + in];
+        }
+        input_gradient[row * input_features + in] = sum;
+      }
+    }
+    for (std::uint64_t out = 0; out < output_features; ++out) {
+      for (std::uint64_t in = 0; in < input_features; ++in) {
+        float sum = 0.0F;
+        for (std::uint64_t row = 0; row < rows; ++row) {
+          sum += output_gradient[row * output_features + out] *
+                 input[row * input_features + in];
+        }
+        weight_gradient[out * input_features + in] = sum;
+      }
+    }
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "LinearBackward v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CpuMeanSquaredErrorKernel final : public PreparedKernel {
  public:
   explicit CpuMeanSquaredErrorKernel(KernelRequest request)
@@ -294,6 +376,20 @@ class CpuBackend final : public Backend {
       expected.back() = request.input_shapes[1][0];
       if (request.output_shapes[0] == expected) {
         return std::make_unique<CpuLinearKernel>(request);
+      }
+    }
+    if (request.mode == ExecutionMode::kTraining &&
+        request.operation == "LinearBackward" &&
+        request.input_shapes.size() == 3 && request.output_shapes.size() == 2 &&
+        !request.input_shapes[0].empty() && request.input_shapes[1].size() == 2 &&
+        request.input_shapes[0].back() == request.input_shapes[1][1] &&
+        request.input_shapes[2].size() == request.input_shapes[0].size() &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        request.output_shapes[1] == request.input_shapes[1]) {
+      std::vector<std::int64_t> expected = request.input_shapes[0];
+      expected.back() = request.input_shapes[1][0];
+      if (request.input_shapes[2] == expected) {
+        return std::make_unique<CpuLinearBackwardKernel>(request);
       }
     }
     if (request.mode == ExecutionMode::kInference &&

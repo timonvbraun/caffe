@@ -33,6 +33,9 @@ class LinearLayer {
  public:
   Blob forward(const ExecutionContext& context, const Blob& input,
                const Blob& weight) const;
+  std::pair<Blob, Blob> backward(const ExecutionContext& context,
+                                 const Blob& input, const Blob& weight,
+                                 const Blob& output_gradient) const;
 };
 
 class MeanSquaredErrorLayer {

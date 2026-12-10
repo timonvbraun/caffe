@@ -76,6 +76,42 @@ __global__ void linear_f32_kernel(const float* input, const float* weight,
   }
 }
 
+__global__ void linear_backward_input_f32_kernel(
+    const float* weight, const float* output_gradient, float* input_gradient,
+    std::uint64_t input_features, std::uint64_t output_features,
+    std::uint64_t count) {
+  const std::uint64_t index =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    const std::uint64_t row = index / input_features;
+    const std::uint64_t in = index % input_features;
+    float sum = 0.0F;
+    for (std::uint64_t out = 0; out < output_features; ++out) {
+      sum += output_gradient[row * output_features + out] *
+             weight[out * input_features + in];
+    }
+    input_gradient[index] = sum;
+  }
+}
+
+__global__ void linear_backward_weight_f32_kernel(
+    const float* input, const float* output_gradient, float* weight_gradient,
+    std::uint64_t rows, std::uint64_t input_features,
+    std::uint64_t output_features, std::uint64_t count) {
+  const std::uint64_t index =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    const std::uint64_t out = index / input_features;
+    const std::uint64_t in = index % input_features;
+    float sum = 0.0F;
+    for (std::uint64_t row = 0; row < rows; ++row) {
+      sum += output_gradient[row * output_features + out] *
+             input[row * input_features + in];
+    }
+    weight_gradient[index] = sum;
+  }
+}
+
 __global__ void mean_squared_error_f32_kernel(const float* prediction,
                                               const float* target,
                                               float* output,
@@ -192,6 +228,91 @@ class CudaLinearKernel final : public PreparedKernel {
     if (blob.dtype() != request_.dtype || blob.shape() != shape ||
         blob.device() != request_.device || !blob.is_contiguous()) {
       throw std::invalid_argument("Linear v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
+class CudaLinearBackwardKernel final : public PreparedKernel {
+ public:
+  explicit CudaLinearBackwardKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 3 || outputs.size() != 2 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || inputs[2] == nullptr ||
+        outputs[0] == nullptr || outputs[1] == nullptr) {
+      throw std::invalid_argument(
+          "LinearBackward v1 received invalid execution arguments");
+    }
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+      require_blob(*inputs[index], request_.input_shapes[index]);
+    }
+    for (std::size_t index = 0; index < outputs.size(); ++index) {
+      require_blob(*outputs[index], request_.output_shapes[index]);
+    }
+    for (const Blob* input : inputs) {
+      for (const Blob* output : outputs) {
+        if (storage_ranges_overlap(*input, *output)) {
+          throw std::invalid_argument(
+              "LinearBackward v1 input and output storage overlap");
+        }
+      }
+    }
+    if (storage_ranges_overlap(*outputs[0], *outputs[1])) {
+      throw std::invalid_argument("LinearBackward v1 output storage overlaps");
+    }
+
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    constexpr unsigned int threads = 256;
+    const std::uint64_t input_features =
+        static_cast<std::uint64_t>(request_.input_shapes[1][1]);
+    const std::uint64_t output_features =
+        static_cast<std::uint64_t>(request_.input_shapes[1][0]);
+    const std::uint64_t rows = input_features == 0
+                                   ? 0
+                                   : inputs[0]->element_count() / input_features;
+    const std::uint64_t input_count = outputs[0]->element_count();
+    const std::uint64_t weight_count = outputs[1]->element_count();
+    const std::uint64_t input_blocks = (input_count + threads - 1) / threads;
+    const std::uint64_t weight_blocks = (weight_count + threads - 1) / threads;
+    if (input_blocks > std::numeric_limits<unsigned int>::max() ||
+        weight_blocks > std::numeric_limits<unsigned int>::max()) {
+      throw std::overflow_error("LinearBackward v1 CUDA launch exceeds grid limit");
+    }
+    if (input_count != 0) {
+      linear_backward_input_f32_kernel<<<
+          static_cast<unsigned int>(input_blocks), threads>>>(
+          static_cast<const float*>(inputs[1]->data(request_.device)),
+          static_cast<const float*>(inputs[2]->data(request_.device)),
+          static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+          input_features, output_features, input_count);
+      check_cuda(cudaGetLastError(),
+                 "LinearBackward v1 CUDA input-gradient launch");
+    }
+    if (weight_count != 0) {
+      linear_backward_weight_f32_kernel<<<
+          static_cast<unsigned int>(weight_blocks), threads>>>(
+          static_cast<const float*>(inputs[0]->data(request_.device)),
+          static_cast<const float*>(inputs[2]->data(request_.device)),
+          static_cast<float*>(outputs[1]->mutable_data(request_.device)), rows,
+          input_features, output_features, weight_count);
+      check_cuda(cudaGetLastError(),
+                 "LinearBackward v1 CUDA weight-gradient launch");
+    }
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "LinearBackward v1 Blob does not match prepared request");
     }
   }
 
@@ -387,6 +508,20 @@ class CudaBackend final : public Backend {
       expected.back() = request.input_shapes[1][0];
       if (request.output_shapes[0] == expected) {
         return std::make_unique<CudaLinearKernel>(request);
+      }
+    }
+    if (request.mode == ExecutionMode::kTraining &&
+        request.operation == "LinearBackward" &&
+        request.input_shapes.size() == 3 && request.output_shapes.size() == 2 &&
+        !request.input_shapes[0].empty() && request.input_shapes[1].size() == 2 &&
+        request.input_shapes[0].back() == request.input_shapes[1][1] &&
+        request.input_shapes[2].size() == request.input_shapes[0].size() &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        request.output_shapes[1] == request.input_shapes[1]) {
+      std::vector<std::int64_t> expected = request.input_shapes[0];
+      expected.back() = request.input_shapes[1][0];
+      if (request.input_shapes[2] == expected) {
+        return std::make_unique<CudaLinearBackwardKernel>(request);
       }
     }
     if (request.mode == ExecutionMode::kInference &&
