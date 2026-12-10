@@ -125,6 +125,48 @@ class CpuLinearKernel final : public PreparedKernel {
   KernelRequest request_;
 };
 
+class CpuMeanSquaredErrorKernel final : public PreparedKernel {
+ public:
+  explicit CpuMeanSquaredErrorKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 2 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "MeanSquaredError v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], request_.input_shapes[0]);
+    require_blob(*inputs[1], request_.input_shapes[1]);
+    require_blob(*outputs[0], request_.output_shapes[0]);
+    const auto* prediction =
+        static_cast<const float*>(inputs[0]->cpu_data());
+    const auto* target = static_cast<const float*>(inputs[1]->cpu_data());
+    float sum = 0.0F;
+    for (std::uint64_t index = 0; index < inputs[0]->element_count(); ++index) {
+      const float difference = prediction[index] - target[index];
+      sum += difference * difference;
+    }
+    static_cast<float*>(outputs[0]->mutable_cpu_data())[0] =
+        sum / static_cast<float>(inputs[0]->element_count());
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "MeanSquaredError v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CpuBackend final : public Backend {
  public:
   BackendCapabilities capabilities() const override {
@@ -191,6 +233,18 @@ class CpuBackend final : public Backend {
       if (request.output_shapes[0] == expected) {
         return std::make_unique<CpuLinearKernel>(request);
       }
+    }
+    if (request.operation == "MeanSquaredError" &&
+        request.input_shapes.size() == 2 && request.output_shapes.size() == 1 &&
+        request.input_shapes[0] == request.input_shapes[1] &&
+        request.output_shapes[0].empty()) {
+      for (const std::int64_t extent : request.input_shapes[0]) {
+        if (extent == 0) {
+          throw std::invalid_argument(
+              "MeanSquaredError v1 requires nonempty inputs");
+        }
+      }
+      return std::make_unique<CpuMeanSquaredErrorKernel>(request);
     }
     throw std::invalid_argument("CPU backend does not support kernel request");
   }

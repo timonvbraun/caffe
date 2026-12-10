@@ -34,6 +34,12 @@ class LinearLayer {
                const Blob& weight) const;
 };
 
+class MeanSquaredErrorLayer {
+ public:
+  Blob forward(const ExecutionContext& context, const Blob& prediction,
+               const Blob& target) const;
+};
+
 }  // namespace caffe
 
 #endif  // CAFFE_LAYER_HPP_

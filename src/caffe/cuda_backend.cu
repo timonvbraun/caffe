@@ -76,6 +76,20 @@ __global__ void linear_f32_kernel(const float* input, const float* weight,
   }
 }
 
+__global__ void mean_squared_error_f32_kernel(const float* prediction,
+                                              const float* target,
+                                              float* output,
+                                              std::uint64_t count) {
+  if (blockIdx.x == 0 && threadIdx.x == 0) {
+    float sum = 0.0F;
+    for (std::uint64_t index = 0; index < count; ++index) {
+      const float difference = prediction[index] - target[index];
+      sum += difference * difference;
+    }
+    output[0] = sum / static_cast<float>(count);
+  }
+}
+
 class CudaAddKernel final : public PreparedKernel {
  public:
   explicit CudaAddKernel(KernelRequest request) : request_(std::move(request)) {}
@@ -171,6 +185,45 @@ class CudaLinearKernel final : public PreparedKernel {
   KernelRequest request_;
 };
 
+class CudaMeanSquaredErrorKernel final : public PreparedKernel {
+ public:
+  explicit CudaMeanSquaredErrorKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 2 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "MeanSquaredError v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], request_.input_shapes[0]);
+    require_blob(*inputs[1], request_.input_shapes[1]);
+    require_blob(*outputs[0], request_.output_shapes[0]);
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    mean_squared_error_f32_kernel<<<1, 1>>>(
+        static_cast<const float*>(inputs[0]->data(request_.device)),
+        static_cast<const float*>(inputs[1]->data(request_.device)),
+        static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+        inputs[0]->element_count());
+    check_cuda(cudaGetLastError(), "MeanSquaredError v1 CUDA launch");
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "MeanSquaredError v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CudaBackend final : public Backend {
  public:
   BackendCapabilities capabilities() const override {
@@ -256,6 +309,18 @@ class CudaBackend final : public Backend {
       if (request.output_shapes[0] == expected) {
         return std::make_unique<CudaLinearKernel>(request);
       }
+    }
+    if (request.operation == "MeanSquaredError" &&
+        request.input_shapes.size() == 2 && request.output_shapes.size() == 1 &&
+        request.input_shapes[0] == request.input_shapes[1] &&
+        request.output_shapes[0].empty()) {
+      for (const std::int64_t extent : request.input_shapes[0]) {
+        if (extent == 0) {
+          throw std::invalid_argument(
+              "MeanSquaredError v1 requires nonempty inputs");
+        }
+      }
+      return std::make_unique<CudaMeanSquaredErrorKernel>(request);
     }
     throw std::invalid_argument("CUDA backend does not support kernel request");
   }

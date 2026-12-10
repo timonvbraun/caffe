@@ -210,6 +210,35 @@ int main() {
     }
   }
 
+  caffe::Blob host_prediction =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, {2, 2});
+  caffe::Blob host_target =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, {2, 2});
+  auto* prediction_data =
+      static_cast<float*>(host_prediction.mutable_cpu_data());
+  auto* target_data = static_cast<float*>(host_target.mutable_cpu_data());
+  const float prediction_values[] = {1.0F, 2.0F, 4.0F, -1.0F};
+  const float target_values[] = {0.0F, 2.0F, 1.0F, 1.0F};
+  for (int index = 0; index < 4; ++index) {
+    prediction_data[index] = prediction_values[index];
+    target_data[index] = target_values[index];
+  }
+  caffe::Blob device_prediction = caffe::Blob::allocate(
+      blob_backend, gpu, caffe::DType::kFloat32, {2, 2});
+  caffe::Blob device_target = caffe::Blob::allocate(
+      blob_backend, gpu, caffe::DType::kFloat32, {2, 2});
+  device_prediction.copy_from(host_prediction);
+  device_target.copy_from(host_target);
+  caffe::Blob device_loss = caffe::MeanSquaredErrorLayer().forward(
+      context, device_prediction, device_target);
+  caffe::Blob host_loss =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, {});
+  host_loss.copy_from(device_loss);
+  const float loss = static_cast<const float*>(host_loss.cpu_data())[0];
+  if (loss < 3.49999F || loss > 3.50001F) {
+    return EXIT_FAILURE;
+  }
+
   try {
     const caffe::Device invalid_gpu{caffe::DeviceType::kCuda, -1};
     cuda.copy(nullptr, invalid_gpu, nullptr, cpu, 0);

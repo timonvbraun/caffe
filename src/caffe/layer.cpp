@@ -86,4 +86,39 @@ Blob LinearLayer::forward(const ExecutionContext& context, const Blob& input,
   return output;
 }
 
+Blob MeanSquaredErrorLayer::forward(const ExecutionContext& context,
+                                    const Blob& prediction,
+                                    const Blob& target) const {
+  if (prediction.dtype() != DType::kFloat32 ||
+      target.dtype() != DType::kFloat32) {
+    throw std::invalid_argument("MeanSquaredError v1 requires FP32 inputs");
+  }
+  if (prediction.shape() != target.shape() ||
+      prediction.element_count() == 0) {
+    throw std::invalid_argument(
+        "MeanSquaredError inputs must have matching nonempty shapes");
+  }
+  if (!prediction.is_contiguous() || !target.is_contiguous()) {
+    throw std::invalid_argument("MeanSquaredError inputs must be contiguous");
+  }
+  if (prediction.device() != context.device() ||
+      target.device() != context.device()) {
+    throw std::invalid_argument(
+        "MeanSquaredError inputs must be on the execution device");
+  }
+
+  Blob output = Blob::allocate(context.backend(), context.device(),
+                               DType::kFloat32, {});
+  const KernelRequest request{"MeanSquaredError",
+                              1,
+                              DType::kFloat32,
+                              {prediction.shape(), target.shape()},
+                              {{}},
+                              context.device(),
+                              ExecutionMode::kInference,
+                              true};
+  context.execute(request, {&prediction, &target}, {&output});
+  return output;
+}
+
 }  // namespace caffe

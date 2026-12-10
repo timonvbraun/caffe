@@ -83,6 +83,12 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(linear_layer_test PRIVATE caffe)
   add_test(NAME linear_layer COMMAND linear_layer_test)
 
+  add_executable(mean_squared_error_layer_test
+    tests/mean_squared_error_layer_test.cpp)
+  target_compile_features(mean_squared_error_layer_test PRIVATE cxx_std_17)
+  target_link_libraries(mean_squared_error_layer_test PRIVATE caffe)
+  add_test(NAME mean_squared_error_layer COMMAND mean_squared_error_layer_test)
+
   if(NOT CAFFE_ENABLE_CUDA)
     add_executable(cuda_backend_stub_test tests/cuda_backend_stub_test.cpp)
     target_compile_features(cuda_backend_stub_test PRIVATE cxx_std_17)
