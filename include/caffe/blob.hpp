@@ -117,6 +117,9 @@ class Blob {
   std::uint64_t byte_size() const { return byte_size_; }
   std::uint64_t storage_offset() const { return storage_offset_; }
   Device device() const { return device_; }
+  bool shares_storage_with(const Blob& other) const noexcept {
+    return storage_ && storage_ == other.storage_;
+  }
 
   bool is_contiguous() const {
     if (element_count_ == 0) {

@@ -2,6 +2,7 @@
 
 #include <cuda_runtime.h>
 
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -136,6 +137,25 @@ __global__ void mean_squared_error_backward_f32_kernel(
                            (prediction[index] - target[index]);
     prediction_gradient[index] = gradient;
     target_gradient[index] = -gradient;
+  }
+}
+
+__global__ void adamw_f32_kernel(
+    const float* gradient, float* parameter, float* first, float* second,
+    float learning_rate, float beta1, float beta2, float epsilon,
+    float weight_decay, float first_correction, float second_correction,
+    std::uint64_t count) {
+  const std::uint64_t index =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    first[index] = beta1 * first[index] + (1.0F - beta1) * gradient[index];
+    second[index] = beta2 * second[index] +
+                    (1.0F - beta2) * gradient[index] * gradient[index];
+    const float update =
+        (first[index] / first_correction) /
+            (sqrtf(second[index] / second_correction) + epsilon) +
+        weight_decay * parameter[index];
+    parameter[index] -= learning_rate * update;
   }
 }
 
@@ -422,6 +442,79 @@ class CudaMeanSquaredErrorBackwardKernel final : public PreparedKernel {
   KernelRequest request_;
 };
 
+class CudaAdamWKernel final : public PreparedKernel {
+ public:
+  explicit CudaAdamWKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 1 || outputs.size() != 3 ||
+        inputs[0] == nullptr || outputs[0] == nullptr || outputs[1] == nullptr ||
+        outputs[2] == nullptr) {
+      throw std::invalid_argument("AdamW v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], request_.input_shapes[0]);
+    for (std::size_t index = 0; index < outputs.size(); ++index) {
+      require_blob(*outputs[index], request_.output_shapes[index]);
+      if (storage_ranges_overlap(*inputs[0], *outputs[index])) {
+        throw std::invalid_argument("AdamW v1 gradient overlaps optimizer state");
+      }
+      for (std::size_t previous = 0; previous < index; ++previous) {
+        if (storage_ranges_overlap(*outputs[previous], *outputs[index])) {
+          throw std::invalid_argument("AdamW v1 optimizer state overlaps");
+        }
+      }
+    }
+
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    const std::uint64_t count = outputs[0]->element_count();
+    if (count == 0) {
+      return;
+    }
+    constexpr unsigned int threads = 256;
+    const std::uint64_t block_count = (count + threads - 1) / threads;
+    if (block_count > std::numeric_limits<unsigned int>::max()) {
+      throw std::overflow_error("AdamW v1 CUDA launch exceeds grid limit");
+    }
+    const float learning_rate = attribute("learning_rate");
+    const float beta1 = attribute("beta1");
+    const float beta2 = attribute("beta2");
+    const float epsilon = attribute("epsilon");
+    const float weight_decay = attribute("weight_decay");
+    const double step = request_.attributes.at("step");
+    const float first_correction =
+        1.0F - static_cast<float>(std::pow(beta1, step));
+    const float second_correction =
+        1.0F - static_cast<float>(std::pow(beta2, step));
+    adamw_f32_kernel<<<static_cast<unsigned int>(block_count), threads>>>(
+        static_cast<const float*>(inputs[0]->data(request_.device)),
+        static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+        static_cast<float*>(outputs[1]->mutable_data(request_.device)),
+        static_cast<float*>(outputs[2]->mutable_data(request_.device)),
+        learning_rate, beta1, beta2, epsilon, weight_decay, first_correction,
+        second_correction, count);
+    check_cuda(cudaGetLastError(), "AdamW v1 CUDA launch");
+  }
+
+ private:
+  float attribute(const char* name) const {
+    return static_cast<float>(request_.attributes.at(name));
+  }
+
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument("AdamW v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CudaBackend final : public Backend {
  public:
   BackendCapabilities capabilities() const override {
@@ -552,10 +645,53 @@ class CudaBackend final : public Backend {
       }
       return std::make_unique<CudaMeanSquaredErrorBackwardKernel>(request);
     }
+    if (request.mode == ExecutionMode::kTraining &&
+        request.operation == "AdamW" && request.input_shapes.size() == 1 &&
+        request.output_shapes.size() == 3 &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        request.output_shapes[1] == request.input_shapes[0] &&
+        request.output_shapes[2] == request.input_shapes[0] &&
+        valid_adamw_attributes(request)) {
+      return std::make_unique<CudaAdamWKernel>(request);
+    }
     throw std::invalid_argument("CUDA backend does not support kernel request");
   }
 
  private:
+  static bool valid_adamw_attributes(const KernelRequest& request) {
+    if (request.attributes.size() != 6) {
+      return false;
+    }
+    const auto value = [&](const char* name) -> double {
+      const auto entry = request.attributes.find(name);
+      return entry == request.attributes.end()
+                 ? std::numeric_limits<double>::quiet_NaN()
+                 : entry->second;
+    };
+    const double learning_rate = value("learning_rate");
+    const double beta1 = value("beta1");
+    const double beta2 = value("beta2");
+    const double epsilon = value("epsilon");
+    const double weight_decay = value("weight_decay");
+    const double step = value("step");
+    const float learning_rate_f32 = static_cast<float>(learning_rate);
+    const float beta1_f32 = static_cast<float>(beta1);
+    const float beta2_f32 = static_cast<float>(beta2);
+    const float epsilon_f32 = static_cast<float>(epsilon);
+    const float weight_decay_f32 = static_cast<float>(weight_decay);
+    return std::isfinite(learning_rate) && learning_rate > 0.0 &&
+           std::isfinite(beta1) && beta1 >= 0.0 && beta1 < 1.0 &&
+           std::isfinite(beta2) && beta2 >= 0.0 && beta2 < 1.0 &&
+           std::isfinite(epsilon) && epsilon > 0.0 &&
+           std::isfinite(weight_decay) && weight_decay >= 0.0 &&
+           std::isfinite(learning_rate_f32) && learning_rate_f32 > 0.0F &&
+           std::isfinite(beta1_f32) && beta1_f32 >= 0.0F && beta1_f32 < 1.0F &&
+           std::isfinite(beta2_f32) && beta2_f32 >= 0.0F && beta2_f32 < 1.0F &&
+           std::isfinite(epsilon_f32) && epsilon_f32 > 0.0F &&
+           std::isfinite(weight_decay_f32) && weight_decay_f32 >= 0.0F &&
+           std::isfinite(step) && step >= 1.0 && std::floor(step) == step;
+  }
+
   static void require_addressable(std::uint64_t byte_size) {
     if (byte_size > std::numeric_limits<std::size_t>::max()) {
       throw std::overflow_error("CUDA byte size exceeds address space");

@@ -29,6 +29,7 @@ struct KernelRequest {
   Device device;
   ExecutionMode mode = ExecutionMode::kInference;
   bool deterministic = true;
+  std::map<std::string, double, std::less<>> attributes;
 };
 
 class PreparedKernel {

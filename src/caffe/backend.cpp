@@ -1,5 +1,6 @@
 #include "caffe/backend.hpp"
 
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <stdexcept>
@@ -309,6 +310,75 @@ class CpuMeanSquaredErrorBackwardKernel final : public PreparedKernel {
   KernelRequest request_;
 };
 
+class CpuAdamWKernel final : public PreparedKernel {
+ public:
+  explicit CpuAdamWKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 1 || outputs.size() != 3 ||
+        inputs[0] == nullptr || outputs[0] == nullptr || outputs[1] == nullptr ||
+        outputs[2] == nullptr) {
+      throw std::invalid_argument("AdamW v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], request_.input_shapes[0]);
+    for (std::size_t index = 0; index < outputs.size(); ++index) {
+      require_blob(*outputs[index], request_.output_shapes[index]);
+      if (storage_ranges_overlap(*inputs[0], *outputs[index])) {
+        throw std::invalid_argument("AdamW v1 gradient overlaps optimizer state");
+      }
+      for (std::size_t previous = 0; previous < index; ++previous) {
+        if (storage_ranges_overlap(*outputs[previous], *outputs[index])) {
+          throw std::invalid_argument("AdamW v1 optimizer state overlaps");
+        }
+      }
+    }
+
+    const float learning_rate = attribute("learning_rate");
+    const float beta1 = attribute("beta1");
+    const float beta2 = attribute("beta2");
+    const float epsilon = attribute("epsilon");
+    const float weight_decay = attribute("weight_decay");
+    const double step = request_.attributes.at("step");
+    const float first_correction =
+        1.0F - static_cast<float>(std::pow(beta1, step));
+    const float second_correction =
+        1.0F - static_cast<float>(std::pow(beta2, step));
+    const auto* gradient = static_cast<const float*>(inputs[0]->cpu_data());
+    auto* parameter = static_cast<float*>(outputs[0]->mutable_cpu_data());
+    auto* first = static_cast<float*>(outputs[1]->mutable_cpu_data());
+    auto* second = static_cast<float*>(outputs[2]->mutable_cpu_data());
+    for (std::uint64_t index = 0; index < outputs[0]->element_count(); ++index) {
+      first[index] = beta1 * first[index] + (1.0F - beta1) * gradient[index];
+      second[index] = beta2 * second[index] +
+                      (1.0F - beta2) * gradient[index] * gradient[index];
+      const float update =
+          (first[index] / first_correction) /
+              (std::sqrt(second[index] / second_correction) + epsilon) +
+          weight_decay * parameter[index];
+      parameter[index] -= learning_rate * update;
+    }
+  }
+
+ private:
+  float attribute(const char* name) const {
+    return static_cast<float>(request_.attributes.at(name));
+  }
+
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument("AdamW v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CpuBackend final : public Backend {
  public:
   BackendCapabilities capabilities() const override {
@@ -420,10 +490,53 @@ class CpuBackend final : public Backend {
       }
       return std::make_unique<CpuMeanSquaredErrorBackwardKernel>(request);
     }
+    if (request.mode == ExecutionMode::kTraining &&
+        request.operation == "AdamW" && request.input_shapes.size() == 1 &&
+        request.output_shapes.size() == 3 &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        request.output_shapes[1] == request.input_shapes[0] &&
+        request.output_shapes[2] == request.input_shapes[0] &&
+        valid_adamw_attributes(request)) {
+      return std::make_unique<CpuAdamWKernel>(request);
+    }
     throw std::invalid_argument("CPU backend does not support kernel request");
   }
 
  private:
+  static bool valid_adamw_attributes(const KernelRequest& request) {
+    if (request.attributes.size() != 6) {
+      return false;
+    }
+    const auto value = [&](const char* name) -> double {
+      const auto entry = request.attributes.find(name);
+      return entry == request.attributes.end()
+                 ? std::numeric_limits<double>::quiet_NaN()
+                 : entry->second;
+    };
+    const double learning_rate = value("learning_rate");
+    const double beta1 = value("beta1");
+    const double beta2 = value("beta2");
+    const double epsilon = value("epsilon");
+    const double weight_decay = value("weight_decay");
+    const double step = value("step");
+    const float learning_rate_f32 = static_cast<float>(learning_rate);
+    const float beta1_f32 = static_cast<float>(beta1);
+    const float beta2_f32 = static_cast<float>(beta2);
+    const float epsilon_f32 = static_cast<float>(epsilon);
+    const float weight_decay_f32 = static_cast<float>(weight_decay);
+    return std::isfinite(learning_rate) && learning_rate > 0.0 &&
+           std::isfinite(beta1) && beta1 >= 0.0 && beta1 < 1.0 &&
+           std::isfinite(beta2) && beta2 >= 0.0 && beta2 < 1.0 &&
+           std::isfinite(epsilon) && epsilon > 0.0 &&
+           std::isfinite(weight_decay) && weight_decay >= 0.0 &&
+           std::isfinite(learning_rate_f32) && learning_rate_f32 > 0.0F &&
+           std::isfinite(beta1_f32) && beta1_f32 >= 0.0F && beta1_f32 < 1.0F &&
+           std::isfinite(beta2_f32) && beta2_f32 >= 0.0F && beta2_f32 < 1.0F &&
+           std::isfinite(epsilon_f32) && epsilon_f32 > 0.0F &&
+           std::isfinite(weight_decay_f32) && weight_decay_f32 >= 0.0F &&
+           std::isfinite(step) && step >= 1.0 && std::floor(step) == step;
+  }
+
   static void require_cpu(Device device) {
     if (device != Device{DeviceType::kCpu, 0}) {
       throw std::invalid_argument("CPU backend requires device cpu:0");
