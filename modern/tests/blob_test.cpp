@@ -7,6 +7,17 @@
 #include <vector>
 
 int main() {
+  const caffe::modern::Blob cpu_blob = caffe::modern::Blob::allocate_cpu(
+      caffe::modern::DType::kFloat32, {2});
+  if (cpu_blob.device().type != caffe::modern::DeviceType::kCpu ||
+      cpu_blob.device().ordinal != 0) {
+    return EXIT_FAILURE;
+  }
+  const caffe::modern::Blob cpu_slice = cpu_blob.slice({1}, {1});
+  if (cpu_slice.device() != cpu_blob.device()) {
+    return EXIT_FAILURE;
+  }
+
   const caffe::modern::Blob surviving_slice = [] {
     caffe::modern::Blob owner = caffe::modern::Blob::allocate_cpu(
         caffe::modern::DType::kUInt8, {2, 3});

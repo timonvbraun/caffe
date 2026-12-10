@@ -20,6 +20,22 @@ enum class DType {
   kUInt8,
 };
 
+enum class DeviceType {
+  kNone,
+  kCpu,
+  kCuda,
+};
+
+struct Device {
+  DeviceType type = DeviceType::kNone;
+  std::int32_t ordinal = 0;
+
+  bool operator==(const Device& other) const {
+    return type == other.type && ordinal == other.ordinal;
+  }
+  bool operator!=(const Device& other) const { return !(*this == other); }
+};
+
 inline std::uint64_t dtype_size(DType dtype) {
   switch (dtype) {
     case DType::kFloat16:
@@ -89,6 +105,7 @@ class Blob {
     }
     result.cpu_storage_ =
         std::make_shared<CpuStorage>(static_cast<std::size_t>(result.byte_size_));
+    result.device_ = {DeviceType::kCpu, 0};
     return result;
   }
 
@@ -118,6 +135,7 @@ class Blob {
   std::uint64_t element_count() const { return element_count_; }
   std::uint64_t byte_size() const { return byte_size_; }
   std::uint64_t storage_offset() const { return storage_offset_; }
+  Device device() const { return device_; }
 
   bool is_contiguous() const {
     if (element_count_ == 0) {
@@ -157,6 +175,7 @@ class Blob {
     result.strides_ = strides_;
     result.storage_offset_ = storage_offset_ + relative_offset;
     result.cpu_storage_ = cpu_storage_;
+    result.device_ = device_;
     return result;
   }
 
@@ -191,6 +210,7 @@ class Blob {
   std::uint64_t element_count_;
   std::uint64_t byte_size_;
   std::uint64_t storage_offset_ = 0;
+  Device device_;
   std::shared_ptr<CpuStorage> cpu_storage_;
 };
 
