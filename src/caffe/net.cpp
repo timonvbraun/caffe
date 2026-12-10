@@ -44,6 +44,9 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
       }
     }
     for (const std::string& top : layer.top) {
+      if (top.empty()) {
+        throw std::invalid_argument("Net layer output names must not be empty");
+      }
       if (!available.insert(top).second) {
         throw std::invalid_argument("Net blob has more than one producer: " +
                                     top);
