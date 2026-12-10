@@ -18,6 +18,30 @@ int main() {
   if (blob.element_count() != 24 || blob.byte_size() != 96) {
     return EXIT_FAILURE;
   }
+  if (blob.strides() != std::vector<std::uint64_t>({12, 4, 1})) {
+    return EXIT_FAILURE;
+  }
+  if (blob.offset({1, 2, 3}) != 23) {
+    return EXIT_FAILURE;
+  }
+
+  try {
+    (void)blob.offset({1, 2});
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+
+  try {
+    (void)blob.offset({1, 3, 0});
+    return EXIT_FAILURE;
+  } catch (const std::out_of_range&) {
+  }
+
+  try {
+    (void)blob.offset({-1, 0, 0});
+    return EXIT_FAILURE;
+  } catch (const std::out_of_range&) {
+  }
 
   const caffe::modern::Blob zero_after_overflowing_extents(
       caffe::modern::DType::kFloat32,

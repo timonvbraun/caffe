@@ -66,16 +66,45 @@ class Blob {
       throw std::overflow_error("Blob byte size overflows uint64");
     }
     byte_size_ = element_count_ * element_bytes;
+
+    strides_.resize(shape_.size());
+    if (has_zero_extent) {
+      for (std::uint64_t& stride : strides_) {
+        stride = 0;
+      }
+    } else {
+      std::uint64_t stride = 1;
+      for (std::size_t axis = shape_.size(); axis > 0; --axis) {
+        strides_[axis - 1] = stride;
+        stride *= static_cast<std::uint64_t>(shape_[axis - 1]);
+      }
+    }
   }
 
   DType dtype() const { return dtype_; }
   const std::vector<std::int64_t>& shape() const { return shape_; }
+  const std::vector<std::uint64_t>& strides() const { return strides_; }
   std::uint64_t element_count() const { return element_count_; }
   std::uint64_t byte_size() const { return byte_size_; }
+
+  std::uint64_t offset(const std::vector<std::int64_t>& indices) const {
+    if (indices.size() != shape_.size()) {
+      throw std::invalid_argument("Blob index rank must match shape rank");
+    }
+    std::uint64_t result = 0;
+    for (std::size_t axis = 0; axis < indices.size(); ++axis) {
+      if (indices[axis] < 0 || indices[axis] >= shape_[axis]) {
+        throw std::out_of_range("Blob index is outside its dimension");
+      }
+      result += static_cast<std::uint64_t>(indices[axis]) * strides_[axis];
+    }
+    return result;
+  }
 
  private:
   DType dtype_;
   std::vector<std::int64_t> shape_;
+  std::vector<std::uint64_t> strides_;
   std::uint64_t element_count_;
   std::uint64_t byte_size_;
 };
