@@ -5,7 +5,7 @@ set(BUILD_only_tests "" CACHE STRING "Blank or comma-separated list of test file
 caffe_leave_only_selected_tests(test_srcs ${BUILD_only_tests})
 caffe_leave_only_selected_tests(test_cuda ${BUILD_only_tests})
 
-# For 'make runtest' target we don't need to embed test data paths to
+# For the aggregate test target we don't need to embed test data paths to
 # source files, because test target is executed in source directory
 # That's why the lines below are commented. TODO: remove them
 

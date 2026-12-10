@@ -14,7 +14,7 @@ See the chapter [caffe-users](#caffe-users) below for guidance on posting to the
 
 When reporting an issue, it's most helpful to provide the following information, where applicable:
 * How does the problem look like and what steps reproduce it?
-* Can you reproduce it using the latest [master](https://github.com/BVLC/caffe/tree/master), compiled with the `DEBUG` make option?
+* Can you reproduce it using the latest `master`, configured with `-DCMAKE_BUILD_TYPE=Debug`?
 * What hardware and software are you running? In particular:
 	* GPU make and model, if relevant,
 	* operating system/distribution,
@@ -25,9 +25,9 @@ When reporting an issue, it's most helpful to provide the following information,
 	* Python version, if relevant.
 
 * **What have you already tried** to solve the problem? How did it fail? Are there any other issues related to yours?
-* If this is not a build-related issue, does your installation pass `make runtest`?
+* If this is not a build-related issue, does your installation pass `ctest --test-dir build-cpu --output-on-failure`?
 * If the bug is a crash, provide the backtrace (usually printed by Caffe; always obtainable with `gdb`).
-* If you are reporting a build error that seems to be due to a bug in Caffe, please attach your build configuration (either Makefile.config or CMakeCache.txt) and the output of the make (or cmake) command.
+* If you are reporting a build error that seems to be due to a bug in Caffe, please attach `CMakeCache.txt` and the CMake configure/build output.
 
 If only a small portion of the code/log is relevant to your issue, you may paste it directly into the post, preferably using Markdown syntax for code block: triple backtick ( \`\`\` ) to open/close a block.
 In other cases (multiple files, or long files), please **attach** them to the post - this greatly improves readability.

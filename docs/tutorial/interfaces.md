@@ -69,5 +69,6 @@ The Python interface -- pycaffe -- is the `caffe` module and its scripts in caff
 
 Tutorial IPython notebooks are found in caffe/examples: do `ipython notebook caffe/examples` to try them. For developer reference docstrings can be found throughout the code.
 
-Compile pycaffe by `make pycaffe`.
-Add the module directory to your `$PYTHONPATH` by `export PYTHONPATH=/path/to/caffe/python:$PYTHONPATH` or the like for `import caffe`.
+This historical Python interface is not part of the supported native build.
+Any future Python binding will be an optional thin wrapper over the native
+runtime rather than a second execution API.

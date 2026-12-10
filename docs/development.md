@@ -98,23 +98,13 @@ PRs from this time are still open but these will be merged into `master` or clos
 
 ### Testing
 
-Run `make runtest` to check the project tests. New code requires new tests. Pull requests that fail tests will not be accepted.
-
-The `gtest` framework we use provides many additional options, which you can access by running the test binaries directly. One of the more useful options is `--gtest_filter`, which allows you to filter tests by name:
-
-    # run all tests with CPU in the name
-    build/test/test_all.testbin --gtest_filter='*CPU*'
-
-    # run all tests without GPU in the name (note the leading minus sign)
-    build/test/test_all.testbin --gtest_filter=-'*GPU*'
-
-To get a list of all options `googletest` provides, simply pass the `--help` flag:
-
-    build/test/test_all.testbin --help
+Configure and build from the repository root, then run
+`ctest --test-dir build-cpu --output-on-failure`. New behavior requires a test
+that was observed failing before its implementation. See [Native build](build.html)
+for the CPU and CUDA commands.
 
 ### Style
 
-- **Run `make lint` to check C++ code.**
 - Wrap lines at 80 chars.
 - Follow [Google C++ style](https://google.github.io/styleguide/cppguide.html) and [Google python style](https://google.github.io/styleguide/pyguide.html) + [PEP 8](http://legacy.python.org/dev/peps/pep-0008/).
 - Remember that “a foolish consistency is the hobgoblin of little minds,” so use your best judgement to write the clearest code for your particular case.
