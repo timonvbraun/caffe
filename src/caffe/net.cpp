@@ -117,7 +117,11 @@ std::map<std::string, Blob> Net::inspect(
   const std::map<std::string, Blob> blobs = execute(context, inputs);
   std::map<std::string, Blob> inspected;
   for (const std::string& name : blob_names) {
-    inspected.emplace(name, blobs.at(name));
+    const auto blob = blobs.find(name);
+    if (blob == blobs.end()) {
+      throw std::invalid_argument("Net cannot inspect unknown blob: " + name);
+    }
+    inspected.emplace(name, blob->second);
   }
   return inspected;
 }
