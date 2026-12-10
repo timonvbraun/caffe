@@ -85,6 +85,22 @@ int main() {
     return EXIT_FAILURE;
   }
 
+  const caffe::Net out_of_order_net(
+      {"out_of_order", {"left", "right"},
+       {{"double_sum", "Add", {"sum", "sum"}, {"output"}},
+        {"make_sum", "Add", {"left", "right"}, {"sum"}}},
+       {"output"}});
+  const std::map<std::string, caffe::Blob> out_of_order_outputs =
+      out_of_order_net.forward(context, {{"left", left}, {"right", right}});
+  const auto* doubled =
+      static_cast<const float*>(out_of_order_outputs.at("output").cpu_data());
+  const float expected_doubled[] = {3.0F, 7.0F, 4.0F};
+  for (int index = 0; index < 3; ++index) {
+    if (doubled[index] != expected_doubled[index]) {
+      return EXIT_FAILURE;
+    }
+  }
+
   try {
     (void)caffe::Net({"invalid", {"left"},
                       {{"sum", "Add", {"left", "missing"}, {"total"}}},

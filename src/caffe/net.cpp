@@ -15,12 +15,13 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
       throw std::invalid_argument("Net input names must not be empty");
     }
   }
-  std::set<std::string> available(definition_.inputs.begin(),
-                                  definition_.inputs.end());
-  if (available.size() != definition_.inputs.size()) {
+  std::set<std::string> input_names(definition_.inputs.begin(),
+                                    definition_.inputs.end());
+  if (input_names.size() != definition_.inputs.size()) {
     throw std::invalid_argument("Net input names must be unique");
   }
   std::set<std::string> layer_names;
+  std::set<std::string> blob_names = input_names;
   for (const LayerDefinition& layer : definition_.layers) {
     if (layer.name.empty()) {
       throw std::invalid_argument("Net layer names must not be empty");
@@ -40,22 +41,50 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
     if (layer.top.size() != 1) {
       throw std::invalid_argument("Net layers require exactly one output");
     }
-    for (const std::string& bottom : layer.bottom) {
-      if (available.count(bottom) == 0) {
-        throw std::invalid_argument("Net layer references an unknown bottom: " +
-                                    bottom);
-      }
-    }
     for (const std::string& top : layer.top) {
       if (top.empty()) {
         throw std::invalid_argument("Net layer output names must not be empty");
       }
-      if (!available.insert(top).second) {
+      if (!blob_names.insert(top).second) {
         throw std::invalid_argument("Net blob has more than one producer: " +
                                     top);
       }
     }
   }
+  for (const LayerDefinition& layer : definition_.layers) {
+    for (const std::string& bottom : layer.bottom) {
+      if (blob_names.count(bottom) == 0) {
+        throw std::invalid_argument("Net layer references an unknown bottom: " +
+                                    bottom);
+      }
+    }
+  }
+
+  std::vector<LayerDefinition> remaining = definition_.layers;
+  std::vector<LayerDefinition> ordered;
+  ordered.reserve(remaining.size());
+  std::set<std::string> available = input_names;
+  while (!remaining.empty()) {
+    bool made_progress = false;
+    for (auto layer = remaining.begin(); layer != remaining.end();) {
+      bool ready = true;
+      for (const std::string& bottom : layer->bottom) {
+        ready = ready && available.count(bottom) != 0;
+      }
+      if (!ready) {
+        ++layer;
+        continue;
+      }
+      available.insert(layer->top.begin(), layer->top.end());
+      ordered.push_back(std::move(*layer));
+      layer = remaining.erase(layer);
+      made_progress = true;
+    }
+    if (!made_progress) {
+      throw std::invalid_argument("Net layers contain a dependency cycle");
+    }
+  }
+  definition_.layers = std::move(ordered);
   std::set<std::string> outputs;
   if (definition_.outputs.empty()) {
     throw std::invalid_argument("Net must have at least one output");
