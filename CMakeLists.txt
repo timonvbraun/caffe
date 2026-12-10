@@ -106,6 +106,12 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(cross_entropy_layer_test PRIVATE caffe)
   add_test(NAME cross_entropy_layer_cpu COMMAND cross_entropy_layer_test)
 
+  add_executable(causal_self_attention_test
+    tests/causal_self_attention_test.cpp)
+  target_compile_features(causal_self_attention_test PRIVATE cxx_std_17)
+  target_link_libraries(causal_self_attention_test PRIVATE caffe)
+  add_test(NAME causal_self_attention_cpu COMMAND causal_self_attention_test)
+
   add_executable(mean_squared_error_layer_test
     tests/mean_squared_error_layer_test.cpp)
   target_compile_features(mean_squared_error_layer_test PRIVATE cxx_std_17)
@@ -200,6 +206,9 @@ if(CAFFE_BUILD_TESTS)
     add_test(NAME gelu_layer_cuda COMMAND gelu_layer_test --cuda)
 
     add_test(NAME cross_entropy_layer_cuda COMMAND cross_entropy_layer_test --cuda)
+
+    add_test(NAME causal_self_attention_cuda
+      COMMAND causal_self_attention_test --cuda)
 
     add_test(NAME net_backward_cuda COMMAND net_backward_test --cuda)
 

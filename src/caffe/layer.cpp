@@ -358,6 +358,96 @@ Blob GeluLayer::backward(const ExecutionContext& context, const Blob& input,
   return input_gradient;
 }
 
+Blob CausalSelfAttentionLayer::forward(const ExecutionContext& context,
+                                       const Blob& query, const Blob& key,
+                                       const Blob& value) const {
+  if (query.dtype() != DType::kFloat32 || key.dtype() != DType::kFloat32 ||
+      value.dtype() != DType::kFloat32) {
+    throw std::invalid_argument(
+        "CausalSelfAttention v1 requires FP32 inputs");
+  }
+  if (query.shape().size() != 4 || query.shape() != key.shape() ||
+      query.shape() != value.shape() || query.shape()[0] <= 0 ||
+      query.shape()[1] <= 0 || query.shape()[2] <= 0 ||
+      query.shape()[3] <= 0) {
+    throw std::invalid_argument(
+        "CausalSelfAttention inputs must have matching nonempty [batch, heads, sequence, width] shapes");
+  }
+  if (!query.is_contiguous() || !key.is_contiguous() ||
+      !value.is_contiguous()) {
+    throw std::invalid_argument(
+        "CausalSelfAttention inputs must be contiguous");
+  }
+  if (query.device() != context.device() || key.device() != context.device() ||
+      value.device() != context.device()) {
+    throw std::invalid_argument(
+        "CausalSelfAttention inputs must be on the execution device");
+  }
+
+  Blob output = Blob::allocate(context.backend(), context.device(),
+                               DType::kFloat32, query.shape());
+  const KernelRequest request{"CausalSelfAttention",
+                              1,
+                              DType::kFloat32,
+                              {query.shape(), key.shape(), value.shape()},
+                              {query.shape()},
+                              context.device(),
+                              ExecutionMode::kInference,
+                              true};
+  context.execute(request, {&query, &key, &value}, {&output});
+  return output;
+}
+
+CausalSelfAttentionGradients CausalSelfAttentionLayer::backward(
+    const ExecutionContext& context, const Blob& query, const Blob& key,
+    const Blob& value, const Blob& output_gradient) const {
+  if (query.dtype() != DType::kFloat32 || key.dtype() != DType::kFloat32 ||
+      value.dtype() != DType::kFloat32 ||
+      output_gradient.dtype() != DType::kFloat32) {
+    throw std::invalid_argument(
+        "CausalSelfAttention backward v1 requires FP32 inputs");
+  }
+  if (query.shape().size() != 4 || query.shape() != key.shape() ||
+      query.shape() != value.shape() ||
+      query.shape() != output_gradient.shape() || query.shape()[0] <= 0 ||
+      query.shape()[1] <= 0 || query.shape()[2] <= 0 ||
+      query.shape()[3] <= 0) {
+    throw std::invalid_argument(
+        "CausalSelfAttention backward inputs must have matching nonempty [batch, heads, sequence, width] shapes");
+  }
+  if (!query.is_contiguous() || !key.is_contiguous() ||
+      !value.is_contiguous() || !output_gradient.is_contiguous()) {
+    throw std::invalid_argument(
+        "CausalSelfAttention backward inputs must be contiguous");
+  }
+  if (query.device() != context.device() || key.device() != context.device() ||
+      value.device() != context.device() ||
+      output_gradient.device() != context.device()) {
+    throw std::invalid_argument(
+        "CausalSelfAttention backward inputs must be on the execution device");
+  }
+
+  CausalSelfAttentionGradients gradients{
+      Blob::allocate(context.backend(), context.device(), DType::kFloat32,
+                     query.shape()),
+      Blob::allocate(context.backend(), context.device(), DType::kFloat32,
+                     key.shape()),
+      Blob::allocate(context.backend(), context.device(), DType::kFloat32,
+                     value.shape())};
+  const KernelRequest request{
+      "CausalSelfAttentionBackward",
+      1,
+      DType::kFloat32,
+      {query.shape(), key.shape(), value.shape(), output_gradient.shape()},
+      {query.shape(), key.shape(), value.shape()},
+      context.device(),
+      ExecutionMode::kTraining,
+      true};
+  context.execute(request, {&query, &key, &value, &output_gradient},
+                  {&gradients.query, &gradients.key, &gradients.value});
+  return gradients;
+}
+
 Blob CrossEntropyLossLayer::forward(const ExecutionContext& context,
                                     const Blob& logits,
                                     const Blob& targets) const {

@@ -591,6 +591,217 @@ class CpuGeluBackwardKernel final : public PreparedKernel {
   KernelRequest request_;
 };
 
+class CpuCausalSelfAttentionKernel final : public PreparedKernel {
+ public:
+  explicit CpuCausalSelfAttentionKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 3 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || inputs[2] == nullptr ||
+        outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "CausalSelfAttention v1 received invalid execution arguments");
+    }
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+      require_blob(*inputs[index], request_.input_shapes[index]);
+      if (storage_ranges_overlap(*inputs[index], *outputs[0])) {
+        throw std::invalid_argument(
+            "CausalSelfAttention v1 input and output storage overlap");
+      }
+    }
+    require_blob(*outputs[0], request_.output_shapes[0]);
+
+    const auto* query = static_cast<const float*>(inputs[0]->cpu_data());
+    const auto* key = static_cast<const float*>(inputs[1]->cpu_data());
+    const auto* value = static_cast<const float*>(inputs[2]->cpu_data());
+    auto* output = static_cast<float*>(outputs[0]->mutable_cpu_data());
+    const std::uint64_t sequence =
+        static_cast<std::uint64_t>(request_.input_shapes[0][2]);
+    const std::uint64_t width =
+        static_cast<std::uint64_t>(request_.input_shapes[0][3]);
+    const std::uint64_t rows = inputs[0]->element_count() / (sequence * width);
+    const float scale = 1.0F / std::sqrt(static_cast<float>(width));
+    for (std::uint64_t row = 0; row < rows; ++row) {
+      const std::uint64_t base = row * sequence * width;
+      for (std::uint64_t position = 0; position < sequence; ++position) {
+        float maximum = -std::numeric_limits<float>::infinity();
+        for (std::uint64_t source = 0; source <= position; ++source) {
+          float score = 0.0F;
+          for (std::uint64_t feature = 0; feature < width; ++feature) {
+            score += query[base + position * width + feature] *
+                     key[base + source * width + feature];
+          }
+          maximum = std::max(maximum, score * scale);
+        }
+        double denominator = 0.0;
+        for (std::uint64_t source = 0; source <= position; ++source) {
+          float score = 0.0F;
+          for (std::uint64_t feature = 0; feature < width; ++feature) {
+            score += query[base + position * width + feature] *
+                     key[base + source * width + feature];
+          }
+          denominator += std::exp(static_cast<double>(score * scale - maximum));
+        }
+        for (std::uint64_t feature = 0; feature < width; ++feature) {
+          double sum = 0.0;
+          for (std::uint64_t source = 0; source <= position; ++source) {
+            float score = 0.0F;
+            for (std::uint64_t inner = 0; inner < width; ++inner) {
+              score += query[base + position * width + inner] *
+                       key[base + source * width + inner];
+            }
+            const double probability =
+                std::exp(static_cast<double>(score * scale - maximum)) /
+                denominator;
+            sum += probability * value[base + source * width + feature];
+          }
+          output[base + position * width + feature] = static_cast<float>(sum);
+        }
+      }
+    }
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "CausalSelfAttention v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
+class CpuCausalSelfAttentionBackwardKernel final : public PreparedKernel {
+ public:
+  explicit CpuCausalSelfAttentionBackwardKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 4 || outputs.size() != 3 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || inputs[2] == nullptr ||
+        inputs[3] == nullptr || outputs[0] == nullptr || outputs[1] == nullptr ||
+        outputs[2] == nullptr) {
+      throw std::invalid_argument(
+          "CausalSelfAttentionBackward v1 received invalid execution arguments");
+    }
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+      require_blob(*inputs[index], request_.input_shapes[index]);
+      for (const Blob* output : outputs) {
+        if (storage_ranges_overlap(*inputs[index], *output)) {
+          throw std::invalid_argument(
+              "CausalSelfAttentionBackward v1 input and output storage overlap");
+        }
+      }
+    }
+    for (std::size_t index = 0; index < outputs.size(); ++index) {
+      require_blob(*outputs[index], request_.output_shapes[index]);
+      for (std::size_t previous = 0; previous < index; ++previous) {
+        if (storage_ranges_overlap(*outputs[index], *outputs[previous])) {
+          throw std::invalid_argument(
+              "CausalSelfAttentionBackward v1 output storage overlaps");
+        }
+      }
+    }
+
+    const auto* query = static_cast<const float*>(inputs[0]->cpu_data());
+    const auto* key = static_cast<const float*>(inputs[1]->cpu_data());
+    const auto* value = static_cast<const float*>(inputs[2]->cpu_data());
+    const auto* gradient = static_cast<const float*>(inputs[3]->cpu_data());
+    auto* query_gradient =
+        static_cast<float*>(outputs[0]->mutable_cpu_data());
+    auto* key_gradient = static_cast<float*>(outputs[1]->mutable_cpu_data());
+    auto* value_gradient =
+        static_cast<float*>(outputs[2]->mutable_cpu_data());
+    std::fill(query_gradient, query_gradient + outputs[0]->element_count(), 0.0F);
+    std::fill(key_gradient, key_gradient + outputs[1]->element_count(), 0.0F);
+    std::fill(value_gradient, value_gradient + outputs[2]->element_count(), 0.0F);
+
+    const std::uint64_t sequence =
+        static_cast<std::uint64_t>(request_.input_shapes[0][2]);
+    const std::uint64_t width =
+        static_cast<std::uint64_t>(request_.input_shapes[0][3]);
+    const std::uint64_t rows = inputs[0]->element_count() / (sequence * width);
+    const float scale = 1.0F / std::sqrt(static_cast<float>(width));
+    std::vector<double> probabilities(static_cast<std::size_t>(sequence));
+    std::vector<double> probability_gradients(
+        static_cast<std::size_t>(sequence));
+    for (std::uint64_t row = 0; row < rows; ++row) {
+      const std::uint64_t base = row * sequence * width;
+      for (std::uint64_t position = 0; position < sequence; ++position) {
+        float maximum = -std::numeric_limits<float>::infinity();
+        for (std::uint64_t source = 0; source <= position; ++source) {
+          float score = 0.0F;
+          for (std::uint64_t feature = 0; feature < width; ++feature) {
+            score += query[base + position * width + feature] *
+                     key[base + source * width + feature];
+          }
+          maximum = std::max(maximum, score * scale);
+        }
+        double denominator = 0.0;
+        for (std::uint64_t source = 0; source <= position; ++source) {
+          float score = 0.0F;
+          double probability_gradient = 0.0;
+          for (std::uint64_t feature = 0; feature < width; ++feature) {
+            score += query[base + position * width + feature] *
+                     key[base + source * width + feature];
+            probability_gradient +=
+                gradient[base + position * width + feature] *
+                value[base + source * width + feature];
+          }
+          probabilities[source] =
+              std::exp(static_cast<double>(score * scale - maximum));
+          denominator += probabilities[source];
+          probability_gradients[source] = probability_gradient;
+        }
+        double weighted_gradient = 0.0;
+        for (std::uint64_t source = 0; source <= position; ++source) {
+          probabilities[source] /= denominator;
+          weighted_gradient +=
+              probabilities[source] * probability_gradients[source];
+          for (std::uint64_t feature = 0; feature < width; ++feature) {
+            value_gradient[base + source * width + feature] +=
+                static_cast<float>(probabilities[source]) *
+                gradient[base + position * width + feature];
+          }
+        }
+        for (std::uint64_t source = 0; source <= position; ++source) {
+          const float score_gradient = static_cast<float>(
+              probabilities[source] *
+              (probability_gradients[source] - weighted_gradient));
+          for (std::uint64_t feature = 0; feature < width; ++feature) {
+            query_gradient[base + position * width + feature] +=
+                score_gradient * key[base + source * width + feature] * scale;
+            key_gradient[base + source * width + feature] +=
+                score_gradient * query[base + position * width + feature] * scale;
+          }
+        }
+      }
+    }
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "CausalSelfAttentionBackward v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CpuCrossEntropyLossKernel final : public PreparedKernel {
  public:
   explicit CpuCrossEntropyLossKernel(KernelRequest request)
@@ -1047,6 +1258,33 @@ class CpuBackend final : public Backend {
         request.output_shapes[0] == request.input_shapes[0] &&
         request.attributes.empty()) {
       return std::make_unique<CpuGeluBackwardKernel>(request);
+    }
+    if (request.mode == ExecutionMode::kInference &&
+        request.operation == "CausalSelfAttention" &&
+        request.input_shapes.size() == 3 && request.output_shapes.size() == 1 &&
+        request.input_shapes[0].size() == 4 &&
+        request.input_shapes[0] == request.input_shapes[1] &&
+        request.input_shapes[0] == request.input_shapes[2] &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        std::find(request.input_shapes[0].begin(), request.input_shapes[0].end(),
+                  0) == request.input_shapes[0].end() &&
+        request.attributes.empty()) {
+      return std::make_unique<CpuCausalSelfAttentionKernel>(request);
+    }
+    if (request.mode == ExecutionMode::kTraining &&
+        request.operation == "CausalSelfAttentionBackward" &&
+        request.input_shapes.size() == 4 && request.output_shapes.size() == 3 &&
+        request.input_shapes[0].size() == 4 &&
+        request.input_shapes[0] == request.input_shapes[1] &&
+        request.input_shapes[0] == request.input_shapes[2] &&
+        request.input_shapes[0] == request.input_shapes[3] &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        request.output_shapes[1] == request.input_shapes[0] &&
+        request.output_shapes[2] == request.input_shapes[0] &&
+        std::find(request.input_shapes[0].begin(), request.input_shapes[0].end(),
+                  0) == request.input_shapes[0].end() &&
+        request.attributes.empty()) {
+      return std::make_unique<CpuCausalSelfAttentionBackwardKernel>(request);
     }
     if (request.operation == "CrossEntropyLoss" &&
         request.mode == ExecutionMode::kInference &&

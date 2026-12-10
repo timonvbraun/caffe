@@ -74,6 +74,21 @@ class GeluLayer {
                 const Blob& output_gradient) const;
 };
 
+struct CausalSelfAttentionGradients {
+  Blob query;
+  Blob key;
+  Blob value;
+};
+
+class CausalSelfAttentionLayer {
+ public:
+  Blob forward(const ExecutionContext& context, const Blob& query,
+               const Blob& key, const Blob& value) const;
+  CausalSelfAttentionGradients backward(
+      const ExecutionContext& context, const Blob& query, const Blob& key,
+      const Blob& value, const Blob& output_gradient) const;
+};
+
 class CrossEntropyLossLayer {
  public:
   Blob forward(const ExecutionContext& context, const Blob& logits,

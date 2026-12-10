@@ -275,6 +275,130 @@ __global__ void gelu_backward_f32_kernel(const float* input,
   }
 }
 
+__global__ void causal_self_attention_f32_kernel(
+    const float* query, const float* key, const float* value, float* output,
+    std::uint64_t sequence, std::uint64_t width, std::uint64_t count) {
+  const std::uint64_t index =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    const std::uint64_t row = index / sequence;
+    const std::uint64_t position = index % sequence;
+    const std::uint64_t base = row * sequence * width;
+    const float scale = rsqrtf(static_cast<float>(width));
+    float maximum = -3.402823466e+38F;
+    for (std::uint64_t source = 0; source <= position; ++source) {
+      float score = 0.0F;
+      for (std::uint64_t feature = 0; feature < width; ++feature) {
+        score += query[base + position * width + feature] *
+                 key[base + source * width + feature];
+      }
+      maximum = fmaxf(maximum, score * scale);
+    }
+    double denominator = 0.0;
+    for (std::uint64_t source = 0; source <= position; ++source) {
+      float score = 0.0F;
+      for (std::uint64_t feature = 0; feature < width; ++feature) {
+        score += query[base + position * width + feature] *
+                 key[base + source * width + feature];
+      }
+      denominator += exp(static_cast<double>(score * scale - maximum));
+    }
+    for (std::uint64_t feature = 0; feature < width; ++feature) {
+      double sum = 0.0;
+      for (std::uint64_t source = 0; source <= position; ++source) {
+        float score = 0.0F;
+        for (std::uint64_t inner = 0; inner < width; ++inner) {
+          score += query[base + position * width + inner] *
+                   key[base + source * width + inner];
+        }
+        const double probability =
+            exp(static_cast<double>(score * scale - maximum)) / denominator;
+        sum += probability * value[base + source * width + feature];
+      }
+      output[base + position * width + feature] = static_cast<float>(sum);
+    }
+  }
+}
+
+__global__ void causal_self_attention_backward_f32_kernel(
+    const float* query, const float* key, const float* value,
+    const float* gradient, float* query_gradient, float* key_gradient,
+    float* value_gradient, std::uint64_t sequence, std::uint64_t width,
+    std::uint64_t rows) {
+  const std::uint64_t row =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (row < rows) {
+    const std::uint64_t base = row * sequence * width;
+    const float scale = rsqrtf(static_cast<float>(width));
+    for (std::uint64_t index = 0; index < sequence * width; ++index) {
+      query_gradient[base + index] = 0.0F;
+      key_gradient[base + index] = 0.0F;
+      value_gradient[base + index] = 0.0F;
+    }
+    for (std::uint64_t position = 0; position < sequence; ++position) {
+      float maximum = -3.402823466e+38F;
+      for (std::uint64_t source = 0; source <= position; ++source) {
+        float score = 0.0F;
+        for (std::uint64_t feature = 0; feature < width; ++feature) {
+          score += query[base + position * width + feature] *
+                   key[base + source * width + feature];
+        }
+        maximum = fmaxf(maximum, score * scale);
+      }
+      double denominator = 0.0;
+      for (std::uint64_t source = 0; source <= position; ++source) {
+        float score = 0.0F;
+        for (std::uint64_t feature = 0; feature < width; ++feature) {
+          score += query[base + position * width + feature] *
+                   key[base + source * width + feature];
+        }
+        denominator += exp(static_cast<double>(score * scale - maximum));
+      }
+      double weighted_gradient = 0.0;
+      for (std::uint64_t source = 0; source <= position; ++source) {
+        float score = 0.0F;
+        double probability_gradient = 0.0;
+        for (std::uint64_t feature = 0; feature < width; ++feature) {
+          score += query[base + position * width + feature] *
+                   key[base + source * width + feature];
+          probability_gradient +=
+              gradient[base + position * width + feature] *
+              value[base + source * width + feature];
+        }
+        const double probability =
+            exp(static_cast<double>(score * scale - maximum)) / denominator;
+        weighted_gradient += probability * probability_gradient;
+        for (std::uint64_t feature = 0; feature < width; ++feature) {
+          value_gradient[base + source * width + feature] +=
+              static_cast<float>(probability) *
+              gradient[base + position * width + feature];
+        }
+      }
+      for (std::uint64_t source = 0; source <= position; ++source) {
+        float score = 0.0F;
+        double probability_gradient = 0.0;
+        for (std::uint64_t feature = 0; feature < width; ++feature) {
+          score += query[base + position * width + feature] *
+                   key[base + source * width + feature];
+          probability_gradient +=
+              gradient[base + position * width + feature] *
+              value[base + source * width + feature];
+        }
+        const double probability =
+            exp(static_cast<double>(score * scale - maximum)) / denominator;
+        const float score_gradient = static_cast<float>(
+            probability * (probability_gradient - weighted_gradient));
+        for (std::uint64_t feature = 0; feature < width; ++feature) {
+          query_gradient[base + position * width + feature] +=
+              score_gradient * key[base + source * width + feature] * scale;
+          key_gradient[base + source * width + feature] +=
+              score_gradient * query[base + position * width + feature] * scale;
+        }
+      }
+    }
+  }
+}
+
 __global__ void cross_entropy_loss_f32_kernel(
     const float* logits, const std::int64_t* targets, float* loss,
     std::uint64_t rows, std::uint64_t classes) {
@@ -933,6 +1057,138 @@ class CudaGeluBackwardKernel final : public PreparedKernel {
   KernelRequest request_;
 };
 
+class CudaCausalSelfAttentionKernel final : public PreparedKernel {
+ public:
+  explicit CudaCausalSelfAttentionKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 3 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || inputs[2] == nullptr ||
+        outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "CausalSelfAttention v1 received invalid execution arguments");
+    }
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+      require_blob(*inputs[index], request_.input_shapes[index]);
+      if (storage_ranges_overlap(*inputs[index], *outputs[0])) {
+        throw std::invalid_argument(
+            "CausalSelfAttention v1 input and output storage overlap");
+      }
+    }
+    require_blob(*outputs[0], request_.output_shapes[0]);
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    const std::uint64_t sequence =
+        static_cast<std::uint64_t>(request_.input_shapes[0][2]);
+    const std::uint64_t width =
+        static_cast<std::uint64_t>(request_.input_shapes[0][3]);
+    const std::uint64_t count = inputs[0]->element_count() / width;
+    constexpr unsigned int threads = 128;
+    const std::uint64_t block_count = (count + threads - 1) / threads;
+    if (block_count > std::numeric_limits<unsigned int>::max()) {
+      throw std::overflow_error(
+          "CausalSelfAttention v1 CUDA launch exceeds grid limit");
+    }
+    causal_self_attention_f32_kernel<<<
+        static_cast<unsigned int>(block_count), threads>>>(
+        static_cast<const float*>(inputs[0]->data(request_.device)),
+        static_cast<const float*>(inputs[1]->data(request_.device)),
+        static_cast<const float*>(inputs[2]->data(request_.device)),
+        static_cast<float*>(outputs[0]->mutable_data(request_.device)), sequence,
+        width, count);
+    check_cuda(cudaGetLastError(), "CausalSelfAttention v1 CUDA launch");
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "CausalSelfAttention v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
+class CudaCausalSelfAttentionBackwardKernel final : public PreparedKernel {
+ public:
+  explicit CudaCausalSelfAttentionBackwardKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 4 || outputs.size() != 3 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || inputs[2] == nullptr ||
+        inputs[3] == nullptr || outputs[0] == nullptr || outputs[1] == nullptr ||
+        outputs[2] == nullptr) {
+      throw std::invalid_argument(
+          "CausalSelfAttentionBackward v1 received invalid execution arguments");
+    }
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+      require_blob(*inputs[index], request_.input_shapes[index]);
+      for (const Blob* output : outputs) {
+        if (storage_ranges_overlap(*inputs[index], *output)) {
+          throw std::invalid_argument(
+              "CausalSelfAttentionBackward v1 input and output storage overlap");
+        }
+      }
+    }
+    for (std::size_t index = 0; index < outputs.size(); ++index) {
+      require_blob(*outputs[index], request_.output_shapes[index]);
+      for (std::size_t previous = 0; previous < index; ++previous) {
+        if (storage_ranges_overlap(*outputs[index], *outputs[previous])) {
+          throw std::invalid_argument(
+              "CausalSelfAttentionBackward v1 output storage overlaps");
+        }
+      }
+    }
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    const std::uint64_t sequence =
+        static_cast<std::uint64_t>(request_.input_shapes[0][2]);
+    const std::uint64_t width =
+        static_cast<std::uint64_t>(request_.input_shapes[0][3]);
+    const std::uint64_t rows =
+        inputs[0]->element_count() / (sequence * width);
+    constexpr unsigned int threads = 64;
+    const std::uint64_t block_count = (rows + threads - 1) / threads;
+    if (block_count > std::numeric_limits<unsigned int>::max()) {
+      throw std::overflow_error(
+          "CausalSelfAttentionBackward v1 CUDA launch exceeds grid limit");
+    }
+    causal_self_attention_backward_f32_kernel<<<
+        static_cast<unsigned int>(block_count), threads>>>(
+        static_cast<const float*>(inputs[0]->data(request_.device)),
+        static_cast<const float*>(inputs[1]->data(request_.device)),
+        static_cast<const float*>(inputs[2]->data(request_.device)),
+        static_cast<const float*>(inputs[3]->data(request_.device)),
+        static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+        static_cast<float*>(outputs[1]->mutable_data(request_.device)),
+        static_cast<float*>(outputs[2]->mutable_data(request_.device)), sequence,
+        width, rows);
+    check_cuda(cudaGetLastError(),
+               "CausalSelfAttentionBackward v1 CUDA launch");
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "CausalSelfAttentionBackward v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CudaCrossEntropyLossKernel final : public PreparedKernel {
  public:
   explicit CudaCrossEntropyLossKernel(KernelRequest request)
@@ -1382,6 +1638,33 @@ class CudaBackend final : public Backend {
         request.output_shapes[0] == request.input_shapes[0] &&
         request.attributes.empty()) {
       return std::make_unique<CudaGeluBackwardKernel>(request);
+    }
+    if (request.mode == ExecutionMode::kInference &&
+        request.operation == "CausalSelfAttention" &&
+        request.input_shapes.size() == 3 && request.output_shapes.size() == 1 &&
+        request.input_shapes[0].size() == 4 &&
+        request.input_shapes[0] == request.input_shapes[1] &&
+        request.input_shapes[0] == request.input_shapes[2] &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        std::find(request.input_shapes[0].begin(), request.input_shapes[0].end(),
+                  0) == request.input_shapes[0].end() &&
+        request.attributes.empty()) {
+      return std::make_unique<CudaCausalSelfAttentionKernel>(request);
+    }
+    if (request.mode == ExecutionMode::kTraining &&
+        request.operation == "CausalSelfAttentionBackward" &&
+        request.input_shapes.size() == 4 && request.output_shapes.size() == 3 &&
+        request.input_shapes[0].size() == 4 &&
+        request.input_shapes[0] == request.input_shapes[1] &&
+        request.input_shapes[0] == request.input_shapes[2] &&
+        request.input_shapes[0] == request.input_shapes[3] &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        request.output_shapes[1] == request.input_shapes[0] &&
+        request.output_shapes[2] == request.input_shapes[0] &&
+        std::find(request.input_shapes[0].begin(), request.input_shapes[0].end(),
+                  0) == request.input_shapes[0].end() &&
+        request.attributes.empty()) {
+      return std::make_unique<CudaCausalSelfAttentionBackwardKernel>(request);
     }
     if (request.operation == "CrossEntropyLoss" &&
         request.mode == ExecutionMode::kInference &&
