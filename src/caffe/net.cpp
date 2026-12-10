@@ -19,7 +19,12 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
                                     bottom);
       }
     }
-    available.insert(layer.top.begin(), layer.top.end());
+    for (const std::string& top : layer.top) {
+      if (!available.insert(top).second) {
+        throw std::invalid_argument("Net blob has more than one producer: " +
+                                    top);
+      }
+    }
   }
   std::set<std::string> outputs;
   for (const std::string& output : definition_.outputs) {
