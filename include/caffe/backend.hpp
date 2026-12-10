@@ -22,6 +22,12 @@ class Backend {
   virtual ~Backend() = default;
 
   virtual BackendCapabilities capabilities() const = 0;
+  virtual void* allocate(Device device, std::uint64_t byte_size) = 0;
+  virtual void deallocate(Device device, void* pointer) = 0;
+  virtual void copy(void* destination, Device destination_device,
+                    const void* source, Device source_device,
+                    std::uint64_t byte_size) = 0;
+  virtual void synchronize(Device device) = 0;
 };
 
 class BackendRegistry {

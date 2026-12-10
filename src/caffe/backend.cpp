@@ -1,5 +1,7 @@
 #include "caffe/backend.hpp"
 
+#include <cstring>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -10,6 +12,47 @@ class CpuBackend final : public Backend {
  public:
   BackendCapabilities capabilities() const override {
     return {"cpu", true, {{DeviceType::kCpu, 0}}};
+  }
+
+  void* allocate(Device device, std::uint64_t byte_size) override {
+    require_cpu(device);
+    if (byte_size == 0) {
+      return nullptr;
+    }
+    if (byte_size > std::numeric_limits<std::size_t>::max()) {
+      throw std::overflow_error("CPU allocation exceeds address space");
+    }
+    return ::operator new(static_cast<std::size_t>(byte_size));
+  }
+
+  void deallocate(Device device, void* pointer) override {
+    require_cpu(device);
+    ::operator delete(pointer);
+  }
+
+  void copy(void* destination, Device destination_device, const void* source,
+            Device source_device, std::uint64_t byte_size) override {
+    require_cpu(destination_device);
+    require_cpu(source_device);
+    if (byte_size == 0) {
+      return;
+    }
+    if (destination == nullptr || source == nullptr) {
+      throw std::invalid_argument("CPU copy pointers must not be null");
+    }
+    if (byte_size > std::numeric_limits<std::size_t>::max()) {
+      throw std::overflow_error("CPU copy exceeds address space");
+    }
+    std::memmove(destination, source, static_cast<std::size_t>(byte_size));
+  }
+
+  void synchronize(Device device) override { require_cpu(device); }
+
+ private:
+  static void require_cpu(Device device) {
+    if (device != Device{DeviceType::kCpu, 0}) {
+      throw std::invalid_argument("CPU backend requires device cpu:0");
+    }
   }
 };
 

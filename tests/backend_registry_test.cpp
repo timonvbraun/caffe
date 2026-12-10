@@ -1,5 +1,6 @@
 #include "caffe/backend.hpp"
 
+#include <array>
 #include <cstdlib>
 #include <memory>
 #include <stdexcept>
@@ -15,6 +16,20 @@ class UnavailableBackend final : public caffe::Backend {
 
   caffe::BackendCapabilities capabilities() const override {
     return {name_, false, {}};
+  }
+
+  void* allocate(caffe::Device, std::uint64_t) override {
+    throw std::runtime_error("unavailable");
+  }
+  void deallocate(caffe::Device, void*) override {
+    throw std::runtime_error("unavailable");
+  }
+  void copy(void*, caffe::Device, const void*, caffe::Device,
+            std::uint64_t) override {
+    throw std::runtime_error("unavailable");
+  }
+  void synchronize(caffe::Device) override {
+    throw std::runtime_error("unavailable");
   }
 
  private:
@@ -36,6 +51,37 @@ int main() {
   if (cpu.name != "cpu" || !cpu.available ||
       cpu.devices != std::vector<caffe::Device>({{caffe::DeviceType::kCpu, 0}})) {
     return EXIT_FAILURE;
+  }
+
+  caffe::Backend& cpu_backend = registry.require("cpu");
+  const caffe::Device cpu_device{caffe::DeviceType::kCpu, 0};
+  const std::array<std::uint8_t, 4> source = {3, 1, 4, 1};
+  std::array<std::uint8_t, 4> destination = {};
+  void* cpu_buffer = cpu_backend.allocate(cpu_device, source.size());
+  cpu_backend.copy(cpu_buffer, cpu_device, source.data(), cpu_device,
+                   source.size());
+  cpu_backend.copy(destination.data(), cpu_device, cpu_buffer, cpu_device,
+                   destination.size());
+  cpu_backend.synchronize(cpu_device);
+  cpu_backend.deallocate(cpu_device, cpu_buffer);
+  if (destination != source) {
+    return EXIT_FAILURE;
+  }
+  if (cpu_backend.allocate(cpu_device, 0) != nullptr) {
+    return EXIT_FAILURE;
+  }
+  cpu_backend.copy(nullptr, cpu_device, nullptr, cpu_device, 0);
+
+  try {
+    (void)cpu_backend.allocate({caffe::DeviceType::kCpu, 1}, 1);
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+  try {
+    cpu_backend.copy(destination.data(), cpu_device, source.data(),
+                     {caffe::DeviceType::kCuda, 0}, source.size());
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
   }
 
   const caffe::BackendCapabilities vulkan =
