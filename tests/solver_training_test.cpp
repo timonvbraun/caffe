@@ -1,0 +1,110 @@
+#include "caffe/solver.hpp"
+
+#include <cmath>
+#include <cstdlib>
+#include <map>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+caffe::Blob make_blob(const std::shared_ptr<caffe::Backend>& backend,
+                      caffe::Device device,
+                      const std::vector<std::int64_t>& shape,
+                      const std::vector<float>& values) {
+  caffe::Blob host = caffe::Blob::allocate_cpu(caffe::DType::kFloat32, shape);
+  if (host.element_count() != values.size()) {
+    throw std::invalid_argument("test values do not match shape");
+  }
+  auto* data = static_cast<float*>(host.mutable_cpu_data());
+  for (std::size_t index = 0; index < values.size(); ++index) {
+    data[index] = values[index];
+  }
+  if (device.type == caffe::DeviceType::kCpu) {
+    return host;
+  }
+  caffe::Blob result =
+      caffe::Blob::allocate(backend, device, caffe::DType::kFloat32, shape);
+  result.copy_from(host);
+  return result;
+}
+
+float scalar(const caffe::Blob& blob) {
+  if (blob.element_count() != 1) {
+    throw std::invalid_argument("test expected one element");
+  }
+  caffe::Blob host =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, blob.shape());
+  host.copy_from(blob);
+  return *static_cast<const float*>(host.cpu_data());
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  const bool use_cuda = argc == 2 && std::string(argv[1]) == "--cuda";
+  if (argc > 2 || (argc == 2 && !use_cuda)) {
+    return EXIT_FAILURE;
+  }
+
+  auto backend = std::shared_ptr<caffe::Backend>(
+      use_cuda ? caffe::make_cuda_backend() : caffe::make_cpu_backend());
+  const caffe::Device device{use_cuda ? caffe::DeviceType::kCuda
+                                      : caffe::DeviceType::kCpu,
+                             0};
+  const caffe::ExecutionContext context(backend, device);
+  caffe::Blob weight = make_blob(backend, device, {1, 1}, {0.0F});
+  caffe::Solver solver(
+      caffe::Net({"linear_regression",
+                  {"x", "weight", "target"},
+                  {{"project", "Linear", {"x", "weight"}, {"prediction"}},
+                   {"loss", "MeanSquaredError", {"prediction", "target"},
+                    {"loss"}}},
+                  {"loss"}}),
+      context, {{"weight", weight}},
+      {"loss", {0.1F, 0.9F, 0.999F, 1.0e-8F, 0.0F}});
+  const std::map<std::string, caffe::Blob> batch{
+      {"x", make_blob(backend, device, {4, 1}, {-2.0F, -1.0F, 1.0F, 2.0F})},
+      {"target",
+       make_blob(backend, device, {4, 1}, {-6.0F, -3.0F, 3.0F, 6.0F})}};
+
+  float first_loss = 0.0F;
+  float final_loss = 0.0F;
+  for (int iteration = 0; iteration < 200; ++iteration) {
+    const float loss = scalar(solver.step(batch));
+    if (iteration == 0) {
+      first_loss = loss;
+      if (std::fabs(scalar(solver.parameter("weight")) - 0.1F) > 1.0e-5F) {
+        return EXIT_FAILURE;
+      }
+    }
+    final_loss = loss;
+  }
+
+  if (std::fabs(first_loss - 22.5F) > 1.0e-5F || final_loss >= 2.0e-8F ||
+      std::fabs(scalar(solver.parameter("weight")) - 3.0F) > 1.0e-4F ||
+      solver.iteration() != 200 ||
+      !solver.parameter("weight").shares_storage_with(weight)) {
+    return EXIT_FAILURE;
+  }
+
+  try {
+    caffe::Solver multi_parameter_solver(
+        caffe::Net({"two_parameters",
+                    {"x", "weight", "unused", "target"},
+                    {{"project", "Linear", {"x", "weight"}, {"prediction"}},
+                     {"loss", "MeanSquaredError", {"prediction", "target"},
+                      {"loss"}}},
+                    {"loss"}}),
+        context,
+        {{"weight", make_blob(backend, device, {1, 1}, {0.0F})},
+         {"unused", make_blob(backend, device, {1, 1}, {0.0F})}},
+        {"loss", {0.1F, 0.9F, 0.999F, 1.0e-8F, 0.0F}});
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+
+  return EXIT_SUCCESS;
+}

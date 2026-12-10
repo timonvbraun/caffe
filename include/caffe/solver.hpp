@@ -2,9 +2,14 @@
 #define CAFFE_SOLVER_HPP_
 
 #include "caffe/layer.hpp"
+#include "caffe/net.hpp"
 
 #include <cstdint>
+#include <map>
+#include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
 
 namespace caffe {
 
@@ -32,6 +37,31 @@ class AdamW {
   std::optional<Blob> first_moment_;
   std::optional<Blob> second_moment_;
   std::optional<Blob> parameter_storage_;
+};
+
+struct SolverOptions {
+  std::string loss_blob;
+  AdamWOptions optimizer;
+};
+
+class Solver {
+ public:
+  Solver(Net net, ExecutionContext context,
+         std::map<std::string, Blob> parameters, SolverOptions options);
+  Solver(const Solver&) = delete;
+  Solver& operator=(const Solver&) = delete;
+
+  Blob step(const std::map<std::string, Blob>& batch);
+  std::uint64_t iteration() const noexcept { return iteration_; }
+  const Blob& parameter(std::string_view name) const;
+
+ private:
+  Net net_;
+  ExecutionContext context_;
+  std::map<std::string, Blob> parameters_;
+  std::map<std::string, std::unique_ptr<AdamW>> optimizers_;
+  std::string loss_blob_;
+  std::uint64_t iteration_ = 0;
 };
 
 }  // namespace caffe

@@ -119,6 +119,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(adamw_test PRIVATE caffe)
   add_test(NAME adamw_cpu COMMAND adamw_test)
 
+  add_executable(solver_training_test tests/solver_training_test.cpp)
+  target_compile_features(solver_training_test PRIVATE cxx_std_17)
+  target_link_libraries(solver_training_test PRIVATE caffe)
+  add_test(NAME solver_training_cpu COMMAND solver_training_test)
+
   add_executable(net_json_test tests/net_json_test.cpp)
   target_compile_features(net_json_test PRIVATE cxx_std_17)
   target_link_libraries(net_json_test PRIVATE caffe)
@@ -171,6 +176,8 @@ if(CAFFE_BUILD_TESTS)
     add_test(NAME net_backward_cuda COMMAND net_backward_test --cuda)
 
     add_test(NAME adamw_cuda COMMAND adamw_test --cuda)
+
+    add_test(NAME solver_training_cuda COMMAND solver_training_test --cuda)
 
     add_test(NAME net_json_cuda COMMAND net_json_test --cuda)
 

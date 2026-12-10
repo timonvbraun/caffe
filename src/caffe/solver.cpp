@@ -82,4 +82,102 @@ void AdamW::step(const ExecutionContext& context, Blob& parameter,
   parameter_storage_ = parameter;
 }
 
+Solver::Solver(Net net, ExecutionContext context,
+               std::map<std::string, Blob> parameters, SolverOptions options)
+    : net_(std::move(net)),
+      context_(std::move(context)),
+      parameters_(std::move(parameters)),
+      loss_blob_(std::move(options.loss_blob)) {
+  if (parameters_.size() != 1) {
+    throw std::invalid_argument(
+        "Solver currently requires exactly one parameter");
+  }
+  const auto& definition = net_.definition();
+  if (definition.outputs.size() != 1 || definition.outputs[0] != loss_blob_) {
+    throw std::invalid_argument("Solver loss must be the Net's sole output");
+  }
+  for (auto parameter = parameters_.begin(); parameter != parameters_.end();
+       ++parameter) {
+    bool is_input = false;
+    for (const std::string& input : definition.inputs) {
+      is_input = is_input || input == parameter->first;
+    }
+    if (!is_input) {
+      throw std::invalid_argument("Solver parameter is not a Net input: " +
+                                  parameter->first);
+    }
+    if (parameter->second.dtype() != DType::kFloat32 ||
+        parameter->second.device() != context_.device() ||
+        !parameter->second.is_contiguous()) {
+      throw std::invalid_argument(
+          "Solver parameters must be contiguous f32 Blobs on its device");
+    }
+    for (auto previous = parameters_.begin(); previous != parameter;
+         ++previous) {
+      if (parameter->second.shares_storage_with(previous->second)) {
+        throw std::invalid_argument(
+            "Solver parameters must not share storage");
+      }
+    }
+    optimizers_.emplace(parameter->first,
+                        std::make_unique<AdamW>(options.optimizer));
+  }
+}
+
+Blob Solver::step(const std::map<std::string, Blob>& batch) {
+  if (iteration_ == std::numeric_limits<std::uint64_t>::max()) {
+    throw std::overflow_error("Solver iteration overflow");
+  }
+  std::map<std::string, Blob> inputs = batch;
+  for (const auto& parameter : parameters_) {
+    if (!inputs.emplace(parameter.first, parameter.second).second) {
+      throw std::invalid_argument(
+          "Solver batch must not provide a trainable parameter: " +
+          parameter.first);
+    }
+  }
+
+  std::map<std::string, Blob> outputs = net_.forward(context_, inputs);
+  Blob loss = outputs.at(loss_blob_);
+  if (loss.dtype() != DType::kFloat32 || !loss.shape().empty() ||
+      loss.device() != context_.device() || !loss.is_contiguous()) {
+    throw std::invalid_argument("Solver loss must be a contiguous scalar f32 Blob");
+  }
+
+  Blob host_seed = Blob::allocate_cpu(DType::kFloat32, {});
+  *static_cast<float*>(host_seed.mutable_cpu_data()) = 1.0F;
+  Blob loss_seed = Blob::allocate(context_.backend(), context_.device(),
+                                  DType::kFloat32, {});
+  loss_seed.copy_from(host_seed);
+  const std::map<std::string, Blob> gradients =
+      net_.backward(context_, inputs, {{loss_blob_, loss_seed}});
+  for (const auto& parameter : parameters_) {
+    const auto gradient = gradients.find(parameter.first);
+    if (gradient == gradients.end() ||
+        gradient->second.dtype() != DType::kFloat32 ||
+        gradient->second.shape() != parameter.second.shape() ||
+        gradient->second.device() != context_.device() ||
+        !gradient->second.is_contiguous()) {
+      throw std::invalid_argument(
+          "Solver parameter is missing a matching gradient: " +
+          parameter.first);
+    }
+  }
+  for (auto& parameter : parameters_) {
+    optimizers_.at(parameter.first)
+        ->step(context_, parameter.second, gradients.at(parameter.first));
+  }
+  ++iteration_;
+  return loss;
+}
+
+const Blob& Solver::parameter(std::string_view name) const {
+  const auto found = parameters_.find(std::string(name));
+  if (found == parameters_.end()) {
+    throw std::out_of_range("Solver has no parameter named: " +
+                            std::string(name));
+  }
+  return found->second;
+}
+
 }  // namespace caffe
