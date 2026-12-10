@@ -166,21 +166,3 @@ protobuf and solver protobuf files. Simply run
 
     ./examples/siamese/train_mnist_siamese.sh
 
-# Plotting the results
-
-First, we can draw the model and siamese networks by running the following
-commands that draw the DAGs defined in the .prototxt files:
-
-    ./python/draw_net.py \
-        ./examples/siamese/mnist_siamese.prototxt \
-        ./examples/siamese/mnist_siamese.png
-
-    ./python/draw_net.py \
-        ./examples/siamese/mnist_siamese_train_test.prototxt \
-        ./examples/siamese/mnist_siamese_train_test.png
-
-Second, we can load the learned model and plot the features using the iPython
-notebook:
-
-    ipython notebook ./examples/siamese/mnist_siamese.ipynb
-

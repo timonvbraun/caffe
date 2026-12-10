@@ -32,7 +32,7 @@ When reporting an issue, it's most helpful to provide the following information,
 If only a small portion of the code/log is relevant to your issue, you may paste it directly into the post, preferably using Markdown syntax for code block: triple backtick ( \`\`\` ) to open/close a block.
 In other cases (multiple files, or long files), please **attach** them to the post - this greatly improves readability.
 
-If the problem arises during a complex operation (e.g. large script using pycaffe, long network prototxt), please reduce the example to the minimal size that still causes the error.
+If the problem arises during a complex operation, please reduce the example to the minimal size that still causes the error.
 Also, minimize influence of external modules, data etc. - this way it will be easier for others to understand and reproduce your issue, and eventually help you.
 Sometimes you will find the root cause yourself in the process.
 

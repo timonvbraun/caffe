@@ -26,8 +26,6 @@ Layers:
 * [Memory Data](layers/memorydata.html) - read data directly from memory.
 * [Dummy Data](layers/dummydata.html) - for static data and debugging.
 
-Note that the [Python](layers/python.html) Layer can be useful for create custom data layers.
-
 ## Vision Layers
 
 Vision layers usually take *images* as input and produce other *images* as output, although they can take data of other types and dimensions.
@@ -116,8 +114,6 @@ Layers:
 
 * [ArgMax](layers/argmax.html)
 * [Softmax](layers/softmax.html)
-
-* [Python](layers/python.html) - allows custom Python layers.
 
 ## Loss Layers
 

@@ -9,7 +9,7 @@ title: Memory Data Layer
 * Header: [`./include/caffe/layers/memory_data_layer.hpp`](https://github.com/BVLC/caffe/blob/master/include/caffe/layers/memory_data_layer.hpp)
 * CPU implementation: [`./src/caffe/layers/memory_data_layer.cpp`](https://github.com/BVLC/caffe/blob/master/src/caffe/layers/memory_data_layer.cpp)
 
-The memory data layer reads data directly from memory, without copying it. In order to use it, one must call `MemoryDataLayer::Reset` (from C++) or `Net.set_input_arrays` (from Python) in order to specify a source of contiguous data (as 4D row major array), which is read one batch-sized chunk at a time.
+The historical memory data layer reads data directly from memory, without copying it. Its C++ `MemoryDataLayer::Reset` method specifies a source of contiguous data as a four-dimensional row-major array, which is read one batch-sized chunk at a time.
 
 # Parameters
 

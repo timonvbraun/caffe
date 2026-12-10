@@ -20,11 +20,8 @@
 *.pb.cc
 *_pb2.py
 
-# Compiled python
+# Compiled Python tooling
 *.pyc
-
-# IPython notebook checkpoints
-.ipynb_checkpoints
 
 # Editor temporaries
 *.swp
@@ -65,7 +62,7 @@ models/*
 *leveldb
 *lmdb
 
-# build, distribute, and bins (+ python proto bindings)
+# build, distribute, and bins
 build
 build-modern
 .build_debug/*
@@ -73,7 +70,6 @@ build-modern
 distribute/*
 *.testbin
 *.bin
-python/caffe/proto/
 cmake_build
 .cmake_build
 

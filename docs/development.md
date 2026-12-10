@@ -24,9 +24,8 @@ If a contributor wants to further mark their specific copyright on a particular 
 This website, written with [Jekyll](http://jekyllrb.com/), acts as the official Caffe documentation -- simply run `scripts/build_docs.sh` and view the website at `http://0.0.0.0:4000`.
 
 We prefer tutorials and examples to be documented close to where they live, in `readme.md` files.
-The `build_docs.sh` script gathers all `examples/**/readme.md` and `examples/*.ipynb` files, and makes a table of contents.
+The `build_docs.sh` script gathers annotated `examples/**/readme.md` files and makes a table of contents.
 To be included in the docs, the readme files must be annotated with [YAML front-matter](http://jekyllrb.com/docs/frontmatter/), including the flag `include_in_docs: true`.
-Similarly for IPython notebooks: simply include `"include_in_docs": true` in the `"metadata"` JSON field.
 
 Other docs, such as installation guides, are written in the `docs` directory and manually linked to from the `index.md` page.
 

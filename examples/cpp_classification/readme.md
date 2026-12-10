@@ -9,9 +9,8 @@ priority: 10
 # Classifying ImageNet: using the C++ API
 
 Caffe, at its core, is written in C++. It is possible to use the C++
-API of Caffe to implement an image classification application similar
-to the Python code presented in one of the Notebook examples. To look
-at a more general-purpose example of the Caffe C++ API, you should
+API of Caffe to implement an image classification application. To look
+at a more general-purpose example of the historical Caffe C++ API, you should
 study the source code of the command line tool `caffe` in `tools/caffe.cpp`.
 
 ## Presentation
