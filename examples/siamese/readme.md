@@ -12,8 +12,8 @@ This example shows how you can use weight sharing and a contrastive loss
 function to learn a model using a siamese network in Caffe.
 
 This historical example is not built by the current native build. It builds on the
-[MNIST tutorial](mnist.html) so it would be a good idea to read that before
-continuing.
+[MNIST tutorial](../mnist/readme.md), so it would be a good idea to read that
+before continuing.
 
 *The guide specifies all paths and assumes all commands are executed from the
 root caffe directory*
@@ -34,7 +34,7 @@ After running the script there should be two datasets,
 First, we will define the model that we want to train using the siamese network.
 We will use the convolutional net defined in
 `./examples/siamese/mnist_siamese.prototxt`. This model is almost
-exactly the same as the [LeNet model](mnist.html), the only difference is that
+exactly the same as the [LeNet model](../mnist/readme.md), the only difference is that
 we have replaced the top layers that produced probabilities over the 10 digit
 classes with a linear "feature" layer that produces a 2 dimensional vector.
 

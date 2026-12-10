@@ -62,7 +62,8 @@ Formatting recommendations hold: paste short logs/code fragments into the post (
 
 Caffe welcomes all contributions.
 
-See the [contributing guide](http://caffe.berkeleyvision.org/development.html) for details.
+Modernization changes follow the repository's [operating rules](AGENTS.md) and
+[architecture plan](docs/architecture.md).
 
 Briefly: read commit by commit, a PR should tell a clean, compelling story of _one_ improvement to Caffe. In particular:
 

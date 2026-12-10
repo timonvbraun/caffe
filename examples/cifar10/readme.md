@@ -36,7 +36,7 @@ The CIFAR-10 model is a CNN that composes layers of convolution, pooling, rectif
 Training and Testing the "Quick" Model
 --------------------------------------
 
-Training the model is simple after you have written the network definition protobuf and solver protobuf files (refer to [MNIST Tutorial](../examples/mnist.html)). Simply run `train_quick.sh`, or the following command directly:
+Training the model is simple after you have written the network definition protobuf and solver protobuf files (refer to the [MNIST tutorial](../mnist/readme.md)). Simply run `train_quick.sh`, or the following command directly:
 
     cd $CAFFE_ROOT
     ./examples/cifar10/train_quick.sh

@@ -43,10 +43,8 @@ Practical guide and framework reference.
 A 4-page report for the ACM Multimedia Open Source competition (arXiv:1408.5093v1).
 - [Native build and installation](/build.html)<br>
 The repository root provides the supported CPU and CUDA CMake builds.
-* [Developing & Contributing](/development.html)<br>
+* [Developing & Contributing](https://github.com/timonvbraun/caffe/blob/master/CONTRIBUTING.md)<br>
 Guidelines for development and contributing to Caffe.
-* [API Documentation](/doxygen/annotated.html)<br>
-Developer documentation automagically generated from code comments.
 * [Benchmarking](https://docs.google.com/spreadsheets/d/1Yp4rqHpT7mKxOPbpzYeUfEFLnELDAgxSSBQKp5uKDGQ/edit#gid=0)<br>
 Comparison of inference and learning for different networks and GPUs.
 
@@ -87,6 +85,7 @@ The open-source community plays an important and growing role in Caffe's develop
 Check out the Github [project pulse](https://github.com/BVLC/caffe/pulse) for recent activity and the [contributors](https://github.com/BVLC/caffe/graphs/contributors) for the full list.
 
 We sincerely appreciate your interest and contributions!
-If you'd like to contribute, please read the [developing & contributing](development.html) guide.
+If you'd like to contribute, please read the
+[contribution guide](https://github.com/timonvbraun/caffe/blob/master/CONTRIBUTING.md).
 
 Yangqing would like to give a personal thanks to the NVIDIA Academic program for providing GPUs, [Oriol Vinyals](http://www1.icsi.berkeley.edu/~vinyals/) for discussions along the journey, and BAIR PI [Trevor Darrell](http://www.eecs.berkeley.edu/~trevor/) for advice.

@@ -73,13 +73,9 @@ distribute/*
 cmake_build
 .cmake_build
 
-# Generated documentation
+# Generated documentation sites
 docs/_site
-docs/_includes
-docs/gathered
 _site
-doxygen
-docs/dev
 
 # LevelDB files
 *.sst
