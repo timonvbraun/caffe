@@ -1,4 +1,5 @@
 #include "caffe/backend.hpp"
+#include "caffe/layer.hpp"
 
 #include <array>
 #include <cstdlib>
@@ -85,6 +86,36 @@ int main() {
       static_cast<const std::uint8_t*>(host_destination.cpu_data());
   for (std::size_t index = 0; index < source.size(); ++index) {
     if (host_destination_data[index] != source[index]) {
+      return EXIT_FAILURE;
+    }
+  }
+
+  caffe::Blob host_left =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, {4});
+  caffe::Blob host_right =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, {4});
+  auto* host_left_data = static_cast<float*>(host_left.mutable_cpu_data());
+  auto* host_right_data = static_cast<float*>(host_right.mutable_cpu_data());
+  for (int index = 0; index < 4; ++index) {
+    host_left_data[index] = static_cast<float>(index + 1);
+    host_right_data[index] = static_cast<float>(index) * 0.5F;
+  }
+  caffe::Blob device_left = caffe::Blob::allocate(
+      blob_backend, gpu, caffe::DType::kFloat32, {4});
+  caffe::Blob device_right = caffe::Blob::allocate(
+      blob_backend, gpu, caffe::DType::kFloat32, {4});
+  device_left.copy_from(host_left);
+  device_right.copy_from(host_right);
+  caffe::ExecutionContext context(blob_backend, gpu);
+  caffe::Blob device_sum =
+      caffe::AddLayer().forward(context, device_left, device_right);
+  caffe::Blob host_sum =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, {4});
+  host_sum.copy_from(device_sum);
+  const auto* sum = static_cast<const float*>(host_sum.cpu_data());
+  const float expected_sum[] = {1.0F, 2.5F, 4.0F, 5.5F};
+  for (int index = 0; index < 4; ++index) {
+    if (sum[index] != expected_sum[index]) {
       return EXIT_FAILURE;
     }
   }

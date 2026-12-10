@@ -8,6 +8,41 @@
 namespace caffe {
 namespace {
 
+class CpuAddKernel final : public PreparedKernel {
+ public:
+  explicit CpuAddKernel(KernelRequest request) : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 2 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || outputs[0] == nullptr) {
+      throw std::invalid_argument("Add v1 received invalid execution arguments");
+    }
+    for (const Blob* input : inputs) {
+      require_blob(*input);
+    }
+    require_blob(*outputs[0]);
+    const auto* left = static_cast<const float*>(inputs[0]->cpu_data());
+    const auto* right = static_cast<const float*>(inputs[1]->cpu_data());
+    auto* output = static_cast<float*>(outputs[0]->mutable_cpu_data());
+    for (std::uint64_t index = 0; index < outputs[0]->element_count(); ++index) {
+      output[index] = left[index] + right[index];
+    }
+  }
+
+ private:
+  void require_blob(const Blob& blob) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != request_.shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument("Add v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CpuBackend final : public Backend {
  public:
   BackendCapabilities capabilities() const override {
@@ -47,6 +82,16 @@ class CpuBackend final : public Backend {
   }
 
   void synchronize(Device device) override { require_cpu(device); }
+
+  std::unique_ptr<PreparedKernel> prepare(
+      const KernelRequest& request) override {
+    require_cpu(request.device);
+    if (request.operation != "Add" || request.version != 1 ||
+        request.dtype != DType::kFloat32 || !request.deterministic) {
+      throw std::invalid_argument("CPU backend does not support kernel request");
+    }
+    return std::make_unique<CpuAddKernel>(request);
+  }
 
  private:
   static void require_cpu(Device device) {

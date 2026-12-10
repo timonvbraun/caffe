@@ -3,6 +3,7 @@
 
 #include "caffe/blob.hpp"
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -17,6 +18,27 @@ struct BackendCapabilities {
   std::vector<Device> devices;
 };
 
+enum class ExecutionMode { kInference, kTraining };
+
+struct KernelRequest {
+  std::string operation;
+  std::uint32_t version = 0;
+  DType dtype = DType::kFloat32;
+  std::vector<std::int64_t> shape;
+  Device device;
+  ExecutionMode mode = ExecutionMode::kInference;
+  bool deterministic = true;
+};
+
+class PreparedKernel {
+ public:
+  virtual ~PreparedKernel() = default;
+  virtual std::uint64_t workspace_size() const = 0;
+  virtual void execute(const std::vector<const Blob*>& inputs,
+                       const std::vector<Blob*>& outputs,
+                       void* workspace) = 0;
+};
+
 class Backend {
  public:
   virtual ~Backend() = default;
@@ -28,6 +50,8 @@ class Backend {
                     const void* source, Device source_device,
                     std::uint64_t byte_size) = 0;
   virtual void synchronize(Device device) = 0;
+  virtual std::unique_ptr<PreparedKernel> prepare(
+      const KernelRequest& request) = 0;
 };
 
 class BackendRegistry {

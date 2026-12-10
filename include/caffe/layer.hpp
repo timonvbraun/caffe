@@ -1,0 +1,33 @@
+#ifndef CAFFE_LAYER_HPP_
+#define CAFFE_LAYER_HPP_
+
+#include "caffe/backend.hpp"
+
+#include <memory>
+
+namespace caffe {
+
+class ExecutionContext {
+ public:
+  ExecutionContext(std::shared_ptr<Backend> backend, Device device);
+
+  const std::shared_ptr<Backend>& backend() const { return backend_; }
+  Device device() const { return device_; }
+  void execute(const KernelRequest& request,
+               const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs) const;
+
+ private:
+  std::shared_ptr<Backend> backend_;
+  Device device_;
+};
+
+class AddLayer {
+ public:
+  Blob forward(const ExecutionContext& context, const Blob& left,
+               const Blob& right) const;
+};
+
+}  // namespace caffe
+
+#endif  // CAFFE_LAYER_HPP_

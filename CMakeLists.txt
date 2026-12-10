@@ -12,6 +12,7 @@ set(CAFFE_CUDA_ARCHITECTURES "86" CACHE STRING
 add_library(caffe STATIC
   src/caffe/backend.cpp
   src/caffe/blob.cpp
+  src/caffe/layer.cpp
   src/caffe/numeric_check.cpp)
 add_library(Caffe::caffe ALIAS caffe)
 target_compile_features(caffe PUBLIC cxx_std_17)
@@ -72,6 +73,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(backend_registry_test PRIVATE caffe)
   add_test(NAME backend_registry COMMAND backend_registry_test)
 
+  add_executable(add_layer_test tests/add_layer_test.cpp)
+  target_compile_features(add_layer_test PRIVATE cxx_std_17)
+  target_link_libraries(add_layer_test PRIVATE caffe)
+  add_test(NAME add_layer COMMAND add_layer_test)
+
   if(NOT CAFFE_ENABLE_CUDA)
     add_executable(cuda_backend_stub_test tests/cuda_backend_stub_test.cpp)
     target_compile_features(cuda_backend_stub_test PRIVATE cxx_std_17)
@@ -105,6 +111,7 @@ install(TARGETS caffe caffe_cli
 install(FILES
   include/caffe/backend.hpp
   include/caffe/blob.hpp
+  include/caffe/layer.hpp
   include/caffe/numeric_check.hpp
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/caffe)
 install(EXPORT CaffeTargets

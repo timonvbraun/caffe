@@ -20,6 +20,59 @@ void check_cuda(cudaError_t status, const char* operation) {
   }
 }
 
+__global__ void add_f32_kernel(const float* left, const float* right,
+                               float* output, std::uint64_t count) {
+  const std::uint64_t index =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    output[index] = left[index] + right[index];
+  }
+}
+
+class CudaAddKernel final : public PreparedKernel {
+ public:
+  explicit CudaAddKernel(KernelRequest request) : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 2 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || outputs[0] == nullptr) {
+      throw std::invalid_argument("Add v1 received invalid execution arguments");
+    }
+    for (const Blob* input : inputs) {
+      require_blob(*input);
+    }
+    require_blob(*outputs[0]);
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    const std::uint64_t count = outputs[0]->element_count();
+    if (count == 0) {
+      return;
+    }
+    constexpr unsigned int threads = 256;
+    const std::uint64_t block_count = (count + threads - 1) / threads;
+    if (block_count > std::numeric_limits<unsigned int>::max()) {
+      throw std::overflow_error("Add v1 CUDA launch exceeds grid limit");
+    }
+    add_f32_kernel<<<static_cast<unsigned int>(block_count), threads>>>(
+        static_cast<const float*>(inputs[0]->data(request_.device)),
+        static_cast<const float*>(inputs[1]->data(request_.device)),
+        static_cast<float*>(outputs[0]->mutable_data(request_.device)), count);
+    check_cuda(cudaGetLastError(), "Add v1 CUDA launch");
+  }
+
+ private:
+  void require_blob(const Blob& blob) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != request_.shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument("Add v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CudaBackend final : public Backend {
  public:
   BackendCapabilities capabilities() const override {
@@ -77,6 +130,16 @@ class CudaBackend final : public Backend {
   void synchronize(Device device) override {
     select_cuda_device(device);
     check_cuda(cudaDeviceSynchronize(), "cudaDeviceSynchronize");
+  }
+
+  std::unique_ptr<PreparedKernel> prepare(
+      const KernelRequest& request) override {
+    select_cuda_device(request.device);
+    if (request.operation != "Add" || request.version != 1 ||
+        request.dtype != DType::kFloat32 || !request.deterministic) {
+      throw std::invalid_argument("CUDA backend does not support kernel request");
+    }
+    return std::make_unique<CudaAddKernel>(request);
   }
 
  private:

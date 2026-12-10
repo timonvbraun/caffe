@@ -31,6 +31,10 @@ class UnavailableBackend final : public caffe::Backend {
   void synchronize(caffe::Device) override {
     throw std::runtime_error("unavailable");
   }
+  std::unique_ptr<caffe::PreparedKernel> prepare(
+      const caffe::KernelRequest&) override {
+    throw std::runtime_error("unavailable");
+  }
 
  private:
   std::string name_;

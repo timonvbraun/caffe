@@ -18,9 +18,15 @@ class UnavailableCudaBackend final : public Backend {
     unavailable();
   }
   void synchronize(Device) override { unavailable(); }
+  std::unique_ptr<PreparedKernel> prepare(const KernelRequest&) override {
+    return unavailable_kernel();
+  }
 
  private:
   [[noreturn]] static void* unavailable() {
+    throw std::runtime_error("CUDA backend was not built");
+  }
+  [[noreturn]] static std::unique_ptr<PreparedKernel> unavailable_kernel() {
     throw std::runtime_error("CUDA backend was not built");
   }
 };
