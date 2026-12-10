@@ -14,6 +14,9 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
   }
   std::set<std::string> layer_names;
   for (const LayerDefinition& layer : definition_.layers) {
+    if (layer.name.empty()) {
+      throw std::invalid_argument("Net layer names must not be empty");
+    }
     if (!layer_names.insert(layer.name).second) {
       throw std::invalid_argument("Net layer names must be unique: " +
                                   layer.name);

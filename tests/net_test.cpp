@@ -129,6 +129,14 @@ int main() {
   }
 
   try {
+    (void)caffe::Net(
+        {"invalid", {"left", "right"},
+         {{"", "Add", {"left", "right"}, {"total"}}}, {"total"}});
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+
+  try {
     (void)caffe::Net({"invalid", {"value", "value"}, {}, {"value"}});
     return EXIT_FAILURE;
   } catch (const std::invalid_argument&) {
