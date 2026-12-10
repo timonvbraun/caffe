@@ -5,12 +5,11 @@ title: Installation
 # Installation
 
 Prior to installing, have a glance through this guide and take note of the details for your platform.
-We install and run Caffe on Ubuntu 16.04–12.04, OS X 10.11–10.8, and through Docker and AWS.
-The official Makefile and `Makefile.config` build are complemented by a [community CMake build](#cmake-build).
+The historical installation notes cover Ubuntu 16.04–12.04, OS X 10.11–10.8, and AWS.
+The supported native build is documented in [Native build](build.html).
 
-**Step-by-step Instructions**:
+**Historical step-by-step instructions**:
 
-- [Docker setup](https://github.com/BVLC/caffe/tree/master/docker) *out-of-the-box brewing*
 - [Ubuntu installation](install_apt.html) *the standard platform*
 - [Debian installation](install_apt_debian.html) *install caffe with a single command*
 - [OS X installation](install_osx.html)
