@@ -531,8 +531,11 @@ Net Net::from_json(std::string_view json) {
         require_string(require_member(layer, "name", "layer"), "layer name");
     parsed_layer.type =
         require_string(require_member(layer, "type", "layer"), "layer type");
-    if (parsed_layer.type != "Add" && parsed_layer.type != "Linear") {
-      json_error("schema-v1 JSON currently supports only Add and Linear layers");
+    if (parsed_layer.type != "Add" && parsed_layer.type != "Linear" &&
+        parsed_layer.type != "MeanSquaredError") {
+      json_error(
+          "schema-v1 JSON currently supports only Add, Linear, and "
+          "MeanSquaredError layers");
     }
     parsed_layer.bottom = parse_string_array(
         require_member(layer, "bottom", "layer"), "layer bottom");

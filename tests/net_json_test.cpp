@@ -47,6 +47,25 @@ constexpr const char* kLinearGraph = R"json({
   "outputs": ["output"]
 })json";
 
+constexpr const char* kMeanSquaredErrorGraph = R"json({
+  "schema_version": 1,
+  "name": "json_loss",
+  "inputs": {
+    "prediction": {"dtype": "f32", "shape": [2, 2]},
+    "target": {"dtype": "f32", "shape": [2, 2]}
+  },
+  "layers": [
+    {
+      "name": "loss",
+      "type": "MeanSquaredError",
+      "bottom": ["prediction", "target"],
+      "top": ["value"],
+      "attrs": {}
+    }
+  ],
+  "outputs": ["value"]
+})json";
+
 caffe::Blob make_input(const std::shared_ptr<caffe::Backend>& backend,
                        caffe::Device device,
                        const std::vector<float>& values,
@@ -166,6 +185,19 @@ int main(int argc, char** argv) {
     if (projected[index] != expected_projection[index]) {
       return EXIT_FAILURE;
     }
+  }
+
+  const caffe::Net loss_net = caffe::Net::from_json(kMeanSquaredErrorGraph);
+  const caffe::Blob prediction = make_input(
+      backend, device, {1.0F, 2.0F, 4.0F, -1.0F}, {2, 2});
+  const caffe::Blob target = make_input(
+      backend, device, {0.0F, 2.0F, 1.0F, 1.0F}, {2, 2});
+  const auto loss_outputs = loss_net.forward(
+      context, {{"prediction", prediction}, {"target", target}});
+  caffe::Blob host_loss = caffe::Blob::allocate_cpu(caffe::DType::kFloat32, {});
+  host_loss.copy_from(loss_outputs.at("value"));
+  if (static_cast<const float*>(host_loss.cpu_data())[0] != 3.5F) {
+    return EXIT_FAILURE;
   }
 
   const caffe::Blob wrong_shape = make_input(backend, device, {1.0F, 2.0F});
