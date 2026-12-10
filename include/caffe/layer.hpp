@@ -28,6 +28,12 @@ class AddLayer {
                const Blob& right) const;
 };
 
+class LinearLayer {
+ public:
+  Blob forward(const ExecutionContext& context, const Blob& input,
+               const Blob& weight) const;
+};
+
 }  // namespace caffe
 
 #endif  // CAFFE_LAYER_HPP_

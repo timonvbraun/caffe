@@ -52,9 +52,37 @@ Blob AddLayer::forward(const ExecutionContext& context, const Blob& left,
 
   Blob output = Blob::allocate(context.backend(), context.device(),
                                DType::kFloat32, left.shape());
-  const KernelRequest request{"Add", 1, DType::kFloat32, left.shape(),
+  const KernelRequest request{"Add", 1, DType::kFloat32,
+                              {left.shape(), right.shape()}, {left.shape()},
                               context.device(), ExecutionMode::kInference, true};
   context.execute(request, {&left, &right}, {&output});
+  return output;
+}
+
+Blob LinearLayer::forward(const ExecutionContext& context, const Blob& input,
+                          const Blob& weight) const {
+  if (input.dtype() != DType::kFloat32 || weight.dtype() != DType::kFloat32) {
+    throw std::invalid_argument("Linear v1 requires FP32 inputs");
+  }
+  if (input.shape().empty() || weight.shape().size() != 2 ||
+      input.shape().back() != weight.shape()[1]) {
+    throw std::invalid_argument("Linear input and weight shapes are incompatible");
+  }
+  if (!input.is_contiguous() || !weight.is_contiguous()) {
+    throw std::invalid_argument("Linear inputs must be contiguous");
+  }
+  if (input.device() != context.device() || weight.device() != context.device()) {
+    throw std::invalid_argument("Linear inputs must be on the execution device");
+  }
+
+  std::vector<std::int64_t> output_shape = input.shape();
+  output_shape.back() = weight.shape()[0];
+  Blob output = Blob::allocate(context.backend(), context.device(),
+                               DType::kFloat32, output_shape);
+  const KernelRequest request{"Linear", 1, DType::kFloat32,
+                              {input.shape(), weight.shape()}, {output_shape},
+                              context.device(), ExecutionMode::kInference, true};
+  context.execute(request, {&input, &weight}, {&output});
   return output;
 }
 

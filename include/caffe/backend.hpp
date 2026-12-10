@@ -24,7 +24,8 @@ struct KernelRequest {
   std::string operation;
   std::uint32_t version = 0;
   DType dtype = DType::kFloat32;
-  std::vector<std::int64_t> shape;
+  std::vector<std::vector<std::int64_t>> input_shapes;
+  std::vector<std::vector<std::int64_t>> output_shapes;
   Device device;
   ExecutionMode mode = ExecutionMode::kInference;
   bool deterministic = true;

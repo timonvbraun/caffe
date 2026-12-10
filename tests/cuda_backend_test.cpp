@@ -28,6 +28,60 @@ int main() {
   caffe::Backend& cuda = registry.require("cuda");
   const caffe::Device gpu = capabilities.devices.front();
   const caffe::Device cpu{caffe::DeviceType::kCpu, 0};
+  const caffe::KernelRequest training_request{
+      "Linear", 1, caffe::DType::kFloat32, {{2, 3}, {2, 3}}, {{2, 2}}, gpu,
+      caffe::ExecutionMode::kTraining, true};
+  try {
+    (void)cuda.prepare(training_request);
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+  const caffe::KernelRequest negative_extent_request{
+      "Add", 1, caffe::DType::kFloat32, {{-1}, {-1}}, {{-1}}, gpu,
+      caffe::ExecutionMode::kInference, true};
+  try {
+    (void)cuda.prepare(negative_extent_request);
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+  const caffe::KernelRequest vector_request{
+      "Linear", 1, caffe::DType::kFloat32, {{3}, {2, 3}}, {{2}}, gpu,
+      caffe::ExecutionMode::kInference, true};
+  std::unique_ptr<caffe::PreparedKernel> vector_kernel =
+      cuda.prepare(vector_request);
+  auto alias_backend = std::shared_ptr<caffe::Backend>(caffe::make_cuda_backend());
+  caffe::Blob input_output_owner = caffe::Blob::allocate(
+      alias_backend, gpu, caffe::DType::kFloat32, {5});
+  caffe::Blob aliased_input = input_output_owner.slice({0}, {3});
+  caffe::Blob aliased_output = input_output_owner.slice({2}, {2});
+  caffe::Blob vector_weight = caffe::Blob::allocate(
+      alias_backend, gpu, caffe::DType::kFloat32, {2, 3});
+  try {
+    vector_kernel->execute({&aliased_input, &vector_weight}, {&aliased_output},
+                           nullptr);
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+
+  const caffe::KernelRequest matrix_request{
+      "Linear", 1, caffe::DType::kFloat32, {{1, 3}, {2, 3}}, {{1, 2}}, gpu,
+      caffe::ExecutionMode::kInference, true};
+  std::unique_ptr<caffe::PreparedKernel> matrix_kernel =
+      cuda.prepare(matrix_request);
+  caffe::Blob matrix_input = caffe::Blob::allocate(
+      alias_backend, gpu, caffe::DType::kFloat32, {1, 3});
+  caffe::Blob weight_output_owner = caffe::Blob::allocate(
+      alias_backend, gpu, caffe::DType::kFloat32, {2, 3});
+  caffe::Blob aliased_weight =
+      weight_output_owner.slice({0, 0}, {2, 3});
+  caffe::Blob weight_aliased_output =
+      weight_output_owner.slice({1, 0}, {1, 2});
+  try {
+    matrix_kernel->execute({&matrix_input, &aliased_weight},
+                           {&weight_aliased_output}, nullptr);
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
   const std::array<std::uint8_t, 4> source = {2, 7, 1, 8};
   std::array<std::uint8_t, 4> destination = {};
   void* first = cuda.allocate(gpu, source.size());
@@ -116,6 +170,42 @@ int main() {
   const float expected_sum[] = {1.0F, 2.5F, 4.0F, 5.5F};
   for (int index = 0; index < 4; ++index) {
     if (sum[index] != expected_sum[index]) {
+      return EXIT_FAILURE;
+    }
+  }
+
+  caffe::Blob host_linear_input =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, {2, 3});
+  caffe::Blob host_linear_weight =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, {2, 3});
+  const float linear_input_values[] = {1.0F, 2.0F, 3.0F,
+                                       -1.0F, 0.5F, 2.0F};
+  const float linear_weight_values[] = {2.0F, 0.0F, -1.0F,
+                                        1.0F, 3.0F, 2.0F};
+  auto* linear_input_data =
+      static_cast<float*>(host_linear_input.mutable_cpu_data());
+  auto* linear_weight_data =
+      static_cast<float*>(host_linear_weight.mutable_cpu_data());
+  for (int index = 0; index < 6; ++index) {
+    linear_input_data[index] = linear_input_values[index];
+    linear_weight_data[index] = linear_weight_values[index];
+  }
+  caffe::Blob device_linear_input = caffe::Blob::allocate(
+      blob_backend, gpu, caffe::DType::kFloat32, {2, 3});
+  caffe::Blob device_linear_weight = caffe::Blob::allocate(
+      blob_backend, gpu, caffe::DType::kFloat32, {2, 3});
+  device_linear_input.copy_from(host_linear_input);
+  device_linear_weight.copy_from(host_linear_weight);
+  caffe::Blob device_linear_output = caffe::LinearLayer().forward(
+      context, device_linear_input, device_linear_weight);
+  caffe::Blob host_linear_output =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, {2, 2});
+  host_linear_output.copy_from(device_linear_output);
+  const auto* linear_output =
+      static_cast<const float*>(host_linear_output.cpu_data());
+  const float expected_linear_output[] = {-1.0F, 13.0F, -4.0F, 4.5F};
+  for (int index = 0; index < 4; ++index) {
+    if (linear_output[index] != expected_linear_output[index]) {
       return EXIT_FAILURE;
     }
   }
