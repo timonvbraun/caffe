@@ -239,6 +239,15 @@ int main() {
   }
 
   try {
+    (void)caffe::Net({"invalid", {"value"}, {}, {""}});
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument& error) {
+    if (std::string(error.what()) != "Net output names must not be empty") {
+      return EXIT_FAILURE;
+    }
+  }
+
+  try {
     (void)caffe::Net({"invalid", {"value"}, {}, {}});
     return EXIT_FAILURE;
   } catch (const std::invalid_argument&) {
