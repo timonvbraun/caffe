@@ -23,7 +23,6 @@ This helps developers maintain a clear, uncluttered, and efficient view of the s
 * CUDNN version (if applicable): 
 * BLAS: 
 * Python version (if using pycaffe): 
-* MATLAB version (if using matcaffe): 
 
 ### Issue checklist
 

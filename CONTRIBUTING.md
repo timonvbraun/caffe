@@ -22,8 +22,8 @@ When reporting an issue, it's most helpful to provide the following information,
 	* CUDA version, if applicable (run `nvcc --version` to check),
 	* cuDNN version, if applicable (version number is stored in `cudnn.h`, look for lines containing `CUDNN_MAJOR`, `CUDNN_MINOR` and `CUDNN_PATCHLEVEL`),
 	* BLAS library,
-	* Python version, if relevant,
-	* MATLAB version, if relevant.
+	* Python version, if relevant.
+
 * **What have you already tried** to solve the problem? How did it fail? Are there any other issues related to yours?
 * If this is not a build-related issue, does your installation pass `make runtest`?
 * If the bug is a crash, provide the backtrace (usually printed by Caffe; always obtainable with `gdb`).

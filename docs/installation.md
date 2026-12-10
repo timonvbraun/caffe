@@ -44,10 +44,9 @@ Optional dependencies:
 * IO libraries: `lmdb`, `leveldb` (note: leveldb requires `snappy`)
 * cuDNN for GPU acceleration (v7)
 
-Pycaffe and Matcaffe interfaces have their own natural needs.
+The historical Pycaffe interface has its own dependencies.
 
 * For Python Caffe:  `Python 2.7` or `Python 3.3+`, `numpy (>= 1.7)`, boost-provided `boost.python`
-* For MATLAB Caffe: MATLAB with the `mex` compiler.
 
 **cuDNN Caffe**: for fastest operation Caffe is accelerated by drop-in integration of [NVIDIA cuDNN](https://developer.nvidia.com/cudnn). To speed up your Caffe models, install cuDNN then uncomment the `USE_CUDNN := 1` flag in `Makefile.config` when installing Caffe. Acceleration is automatic. The current version is cuDNN v7; older versions are supported in older Caffe.
 
@@ -72,7 +71,7 @@ There are several implementations of this library. The choice is yours:
     1. Install OpenBLAS
     2. Set `BLAS := open` in `Makefile.config`
 
-### Python and/or MATLAB Caffe (optional)
+### Python Caffe (optional)
 
 #### Python
 
@@ -87,12 +86,6 @@ but we suggest first installing the [Anaconda](https://store.continuum.io/cshop/
 To import the `caffe` Python module after completing the installation, add the module directory to your `$PYTHONPATH` by `export PYTHONPATH=/path/to/caffe/python:$PYTHONPATH` or the like. You should not import the module in the `caffe/python/caffe` directory!
 
 *Caffe's Python interface works with Python 2.7. Python 3.3+ should work out of the box without protobuf support. For protobuf support please install protobuf 3.0 alpha (https://developers.google.com/protocol-buffers/). Earlier Pythons are your own adventure.*
-
-#### MATLAB
-
-Install MATLAB, and make sure that its `mex` is in your `$PATH`.
-
-*Caffe's MATLAB interface works with versions 2015a, 2014a/b, 2013a/b, and 2012b.*
 
 ## Compilation
 
@@ -112,8 +105,7 @@ Configure the build by copying and modifying the example `Makefile.config` for y
 - For cuDNN acceleration using NVIDIA's proprietary cuDNN software, uncomment the `USE_CUDNN := 1` switch in `Makefile.config`. cuDNN is sometimes but not always faster than Caffe's GPU acceleration.
 - For CPU-only Caffe, uncomment `CPU_ONLY := 1` in `Makefile.config`.
 
-To compile the Python and MATLAB wrappers do `make pycaffe` and `make matcaffe` respectively.
-Be sure to set your MATLAB and Python paths in `Makefile.config` first!
+To compile the historical Python wrapper, run `make pycaffe` and set its paths in `Makefile.config` first.
 
 **Distribution**: run `make distribute` to create a `distribute` directory with all the Caffe headers, compiled libraries, binaries, etc. needed for distribution to other machines.
 

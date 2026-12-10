@@ -113,7 +113,7 @@ class Detector(caffe.Net):
             predictions: prediction vector} dicts.
         """
         import selective_search_ijcv_with_python as selective_search
-        # Make absolute paths so MATLAB can find the files.
+        # The external selective-search process requires absolute paths.
         image_fnames = [os.path.abspath(f) for f in image_fnames]
         windows_list = selective_search.get_windows(
             image_fnames,
