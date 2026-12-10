@@ -1,13 +1,11 @@
-#ifndef CAFFE_MODERN_NUMERIC_CHECK_HPP_
-#define CAFFE_MODERN_NUMERIC_CHECK_HPP_
+#include "caffe/numeric_check.hpp"
 
 #include <cmath>
-#include <cstddef>
 
-namespace caffe::modern {
+namespace caffe {
 
-inline bool matrix_is_close(const float* actual, const float* expected,
-                            std::size_t count, float tolerance) {
+bool matrix_is_close(const float* actual, const float* expected,
+                     std::size_t count, float tolerance) {
   if (actual == nullptr || expected == nullptr || !std::isfinite(tolerance) ||
       tolerance < 0.0F) {
     return false;
@@ -21,6 +19,4 @@ inline bool matrix_is_close(const float* actual, const float* expected,
   return true;
 }
 
-}  // namespace caffe::modern
-
-#endif  // CAFFE_MODERN_NUMERIC_CHECK_HPP_
+}  // namespace caffe

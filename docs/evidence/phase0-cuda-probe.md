@@ -3,12 +3,12 @@
 Date: 2026-12-10
 
 This is evidence for the CUDA prerequisite only. It does **not** claim that the
-modern Caffe CUDA backend or any model is supported.
+Caffe CUDA backend or any model is supported.
 
 ## Source state
 
-- Base commit: `19852992803cf89c91f3a33c19839e728446a216`
-- Working tree: dirty with the uncommitted probe being tested
+- Base commit: `0e4d3a9b5b4bdc1669e91214599fbc015fe09d39`
+- Working tree: dirty with the root-build migration being tested
 - GPU: NVIDIA RTX A4500, 20,470 MiB
 - Driver: 550.144.03
 - CUDA compiler: 12.0.76
@@ -20,18 +20,21 @@ modern Caffe CUDA backend or any model is supported.
 ## Command
 
 ```sh
-rm -rf build-modern && \
+rm -rf build-cuda && \
 CC=/usr/bin/gcc-12 \
 CXX=/usr/bin/g++-12 \
 CUDAHOSTCXX=/usr/bin/g++-12 \
 CUDACXX=/usr/local/cuda-12.0/bin/nvcc \
-  cmake -S modern -B build-modern -G Ninja -DCMAKE_BUILD_TYPE=Release && \
-cmake --build build-modern --verbose && \
-ctest --test-dir build-modern --output-on-failure -V
+  cmake -S . -B build-cuda -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCAFFE_ENABLE_CUDA=ON \
+    -DCAFFE_CUDA_ARCHITECTURES=86 && \
+cmake --build build-cuda --verbose && \
+ctest --test-dir build-cuda --output-on-failure -V
 ```
 
-Exit status: 0. CTest: 2/2 passed in 0.11 seconds. The first test rejects
-non-finite numerical results; the second executes the live CUDA probe.
+Exit status: 0. CTest: 3/3 passed in 0.11 seconds. The Blob and numerical-check
+tests passed before the live CUDA probe executed.
 
 ## Numerical probe output
 

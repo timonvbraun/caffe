@@ -2,7 +2,7 @@
 #include <cuda_bf16.h>
 #include <cuda_runtime.h>
 
-#include "caffe/modern/numeric_check.hpp"
+#include "caffe/numeric_check.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -103,7 +103,7 @@ void copy_to_host(T* destination, DeviceBuffer& source, int count) {
 
 void require_matrix(const float* actual, const float* expected,
                     const char* operation) {
-  if (!caffe::modern::matrix_is_close(actual, expected, 4, 1.0e-3F)) {
+  if (!caffe::matrix_is_close(actual, expected, 4, 1.0e-3F)) {
     throw std::runtime_error(std::string(operation) +
                              " produced an incorrect or non-finite result");
   }

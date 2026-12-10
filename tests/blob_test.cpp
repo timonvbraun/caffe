@@ -1,4 +1,4 @@
-#include "caffe/modern/blob.hpp"
+#include "caffe/blob.hpp"
 
 #include <cstdlib>
 #include <limits>
@@ -7,24 +7,24 @@
 #include <vector>
 
 int main() {
-  const caffe::modern::Blob cpu_blob = caffe::modern::Blob::allocate_cpu(
-      caffe::modern::DType::kFloat32, {2});
-  if (cpu_blob.device().type != caffe::modern::DeviceType::kCpu ||
+  const caffe::Blob cpu_blob = caffe::Blob::allocate_cpu(
+      caffe::DType::kFloat32, {2});
+  if (cpu_blob.device().type != caffe::DeviceType::kCpu ||
       cpu_blob.device().ordinal != 0) {
     return EXIT_FAILURE;
   }
-  const caffe::modern::Blob cpu_slice = cpu_blob.slice({1}, {1});
+  const caffe::Blob cpu_slice = cpu_blob.slice({1}, {1});
   if (cpu_slice.device() != cpu_blob.device()) {
     return EXIT_FAILURE;
   }
 
-  const caffe::modern::Blob surviving_slice = [] {
-    caffe::modern::Blob owner = caffe::modern::Blob::allocate_cpu(
-        caffe::modern::DType::kUInt8, {2, 3});
+  const caffe::Blob surviving_slice = [] {
+    caffe::Blob owner = caffe::Blob::allocate_cpu(
+        caffe::DType::kUInt8, {2, 3});
     auto* owner_data = static_cast<std::uint8_t*>(owner.mutable_cpu_data());
     owner_data[1] = 7;
 
-    caffe::modern::Blob slice = owner.slice({0, 1}, {2, 2});
+    caffe::Blob slice = owner.slice({0, 1}, {2, 2});
     auto* slice_data = static_cast<std::uint8_t*>(slice.mutable_cpu_data());
     if (slice_data[0] != 7) {
       throw std::runtime_error("CPU slice does not alias its parent");
@@ -39,22 +39,22 @@ int main() {
     return EXIT_FAILURE;
   }
 
-  const caffe::modern::Blob allocated = caffe::modern::Blob::allocate_cpu(
-      caffe::modern::DType::kUInt8, {2, 3});
-  caffe::modern::Blob empty_boundary = allocated.slice({2, 3}, {0, 0});
+  const caffe::Blob allocated = caffe::Blob::allocate_cpu(
+      caffe::DType::kUInt8, {2, 3});
+  caffe::Blob empty_boundary = allocated.slice({2, 3}, {0, 0});
   if (empty_boundary.cpu_data() != nullptr ||
       empty_boundary.mutable_cpu_data() != nullptr) {
     return EXIT_FAILURE;
   }
 
-  const caffe::modern::Blob blob(caffe::modern::DType::kFloat32, {2, 3, 4});
+  const caffe::Blob blob(caffe::DType::kFloat32, {2, 3, 4});
   try {
     (void)blob.cpu_data();
     return EXIT_FAILURE;
   } catch (const std::logic_error&) {
   }
 
-  if (blob.dtype() != caffe::modern::DType::kFloat32) {
+  if (blob.dtype() != caffe::DType::kFloat32) {
     return EXIT_FAILURE;
   }
   if (blob.shape() != std::vector<std::int64_t>({2, 3, 4})) {
@@ -73,7 +73,7 @@ int main() {
     return EXIT_FAILURE;
   }
 
-  const caffe::modern::Blob slice = blob.slice({0, 1, 0}, {2, 2, 4});
+  const caffe::Blob slice = blob.slice({0, 1, 0}, {2, 2, 4});
   if (slice.shape() != std::vector<std::int64_t>({2, 2, 4}) ||
       slice.strides() != std::vector<std::uint64_t>({12, 4, 1}) ||
       slice.element_count() != 16 || slice.byte_size() != 64 ||
@@ -82,7 +82,7 @@ int main() {
     return EXIT_FAILURE;
   }
 
-  const caffe::modern::Blob contiguous_slice =
+  const caffe::Blob contiguous_slice =
       blob.slice({1, 1, 0}, {1, 2, 4});
   if (!contiguous_slice.is_contiguous() ||
       contiguous_slice.storage_offset() != 16 ||
@@ -90,7 +90,7 @@ int main() {
     return EXIT_FAILURE;
   }
 
-  const caffe::modern::Blob nested = slice.slice({1, 0, 1}, {1, 2, 3});
+  const caffe::Blob nested = slice.slice({1, 0, 1}, {1, 2, 3});
   if (nested.storage_offset() != 17 || nested.offset({0, 1, 2}) != 23) {
     return EXIT_FAILURE;
   }
@@ -131,38 +131,38 @@ int main() {
   } catch (const std::out_of_range&) {
   }
 
-  const caffe::modern::Blob zero_after_overflowing_extents(
-      caffe::modern::DType::kFloat32,
+  const caffe::Blob zero_after_overflowing_extents(
+      caffe::DType::kFloat32,
       {std::numeric_limits<std::int64_t>::max(), 3, 0});
   if (zero_after_overflowing_extents.element_count() != 0 ||
       zero_after_overflowing_extents.byte_size() != 0) {
     return EXIT_FAILURE;
   }
 
-  const std::vector<std::pair<caffe::modern::DType, std::uint64_t>> widths = {
-      {caffe::modern::DType::kFloat16, 2},
-      {caffe::modern::DType::kBFloat16, 2},
-      {caffe::modern::DType::kInt32, 4},
-      {caffe::modern::DType::kInt64, 8},
-      {caffe::modern::DType::kUInt8, 1},
-      {caffe::modern::DType::kFloat64, 8},
+  const std::vector<std::pair<caffe::DType, std::uint64_t>> widths = {
+      {caffe::DType::kFloat16, 2},
+      {caffe::DType::kBFloat16, 2},
+      {caffe::DType::kInt32, 4},
+      {caffe::DType::kInt64, 8},
+      {caffe::DType::kUInt8, 1},
+      {caffe::DType::kFloat64, 8},
   };
   for (const auto& [dtype, width] : widths) {
-    if (caffe::modern::Blob(dtype, {3}).byte_size() != 3 * width) {
+    if (caffe::Blob(dtype, {3}).byte_size() != 3 * width) {
       return EXIT_FAILURE;
     }
   }
 
   try {
-    const caffe::modern::Blob invalid(caffe::modern::DType::kFloat32, {2, -1});
+    const caffe::Blob invalid(caffe::DType::kFloat32, {2, -1});
     (void)invalid;
     return EXIT_FAILURE;
   } catch (const std::invalid_argument&) {
   }
 
   try {
-    const caffe::modern::Blob too_large(
-        caffe::modern::DType::kFloat32,
+    const caffe::Blob too_large(
+        caffe::DType::kFloat32,
         {std::numeric_limits<std::int64_t>::max(), 3});
     (void)too_large;
     return EXIT_FAILURE;
@@ -170,8 +170,8 @@ int main() {
   }
 
   try {
-    const caffe::modern::Blob bytes_too_large(
-        caffe::modern::DType::kFloat32,
+    const caffe::Blob bytes_too_large(
+        caffe::DType::kFloat32,
         {std::numeric_limits<std::int64_t>::max()});
     (void)bytes_too_large;
     return EXIT_FAILURE;
