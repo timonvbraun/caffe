@@ -13,6 +13,11 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
     throw std::invalid_argument("Net input names must be unique");
   }
   for (const LayerDefinition& layer : definition_.layers) {
+    if (layer.type != "Add" && layer.type != "Linear" &&
+        layer.type != "MeanSquaredError") {
+      throw std::invalid_argument("Net does not support layer type: " +
+                                  layer.type);
+    }
     for (const std::string& bottom : layer.bottom) {
       if (available.count(bottom) == 0) {
         throw std::invalid_argument("Net layer references an unknown bottom: " +
