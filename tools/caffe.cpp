@@ -99,6 +99,7 @@ void print_shape(const std::vector<std::int64_t>& shape) {
 void run_graph(int argc, char** argv) {
   std::string backend_name = "cpu";
   std::map<std::string, std::vector<float>> values;
+  std::vector<std::string> inspected_names;
   for (int index = 3; index < argc; index += 2) {
     if (index + 1 == argc) {
       throw std::invalid_argument("run options require a value");
@@ -118,6 +119,13 @@ void run_graph(int argc, char** argv) {
       if (!values.emplace(name, parse_values(argument.substr(equals + 1U))).second) {
         throw std::invalid_argument("input was provided more than once: " + name);
       }
+      continue;
+    }
+    if (option == "--inspect") {
+      if (argument.empty()) {
+        throw std::invalid_argument("inspected blob name must not be empty");
+      }
+      inspected_names.emplace_back(argument);
       continue;
     }
     throw std::invalid_argument("unknown run option: " + std::string(option));
@@ -166,9 +174,13 @@ void run_graph(int argc, char** argv) {
     throw std::invalid_argument("an input name is not declared by the graph");
   }
 
-  const auto outputs =
-      net.forward(caffe::ExecutionContext(backend, device), inputs);
-  for (const std::string& name : net.definition().outputs) {
+  const caffe::ExecutionContext context(backend, device);
+  const auto outputs = inspected_names.empty()
+                           ? net.forward(context, inputs)
+                           : net.inspect(context, inputs, inspected_names);
+  const std::vector<std::string>& printed_names =
+      inspected_names.empty() ? net.definition().outputs : inspected_names;
+  for (const std::string& name : printed_names) {
     const caffe::Blob& output = outputs.at(name);
     if (output.dtype() != caffe::DType::kFloat32) {
       throw std::runtime_error("run currently prints only f32 outputs");
@@ -218,6 +230,6 @@ int main(int argc, char** argv) {
   std::cerr << "usage: caffe --version\n"
                "       caffe inspect GRAPH.json\n"
                "       caffe run GRAPH.json [--backend cpu|cuda] "
-               "--input NAME=VALUE,...\n";
+               "--input NAME=VALUE,... [--inspect BLOB]\n";
   return 2;
 }

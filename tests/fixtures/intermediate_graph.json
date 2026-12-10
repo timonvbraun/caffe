@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "name": "cli_intermediate",
+  "inputs": {
+    "left": {"dtype": "f32", "shape": [3]},
+    "right": {"dtype": "f32", "shape": [3]}
+  },
+  "layers": [
+    {
+      "name": "sum_values",
+      "type": "Add",
+      "bottom": ["left", "right"],
+      "top": ["sum"],
+      "attrs": {}
+    },
+    {
+      "name": "double_sum",
+      "type": "Add",
+      "bottom": ["sum", "sum"],
+      "top": ["output"],
+      "attrs": {}
+    }
+  ],
+  "outputs": ["output"]
+}
