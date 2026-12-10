@@ -1,43 +1,44 @@
 # Caffe
 
-[![License](https://img.shields.io/badge/license-BSD-blue.svg)](LICENSE)
+This repository is a deliberate modernization of [BVLC Caffe](https://github.com/BVLC/caffe). It preserves Caffe's compact, inspectable vocabulary—`Blob`, `Layer`, `Net`, explicit solvers, and declarative model graphs—while replacing the historical dependency and execution stack.
 
-Caffe is a deep learning framework made with expression, speed, and modularity in mind.
-It is developed by Berkeley AI Research ([BAIR](http://bair.berkeley.edu))/The Berkeley Vision and Learning Center (BVLC) and community contributors.
+## Current status
 
-Check out the [project site](http://caffe.berkeleyvision.org) for all the details like
+Modernization is in progress. The repository-root CMake build currently provides:
 
-- [DIY Deep Learning for Vision with Caffe](https://docs.google.com/presentation/d/1UeKXVgRvvxg9OUdh_UiC5G71UMscNPlvArsWER41PsU/edit#slide=id.p)
-- [Tutorial Documentation](http://caffe.berkeleyvision.org/tutorial/)
-- [Native build and installation](docs/build.md)
+- a small native C++ library with the initial runtime-typed `Blob`;
+- checked numerical helpers;
+- CPU-only configuration with no CUDA discovery;
+- an optional CUDA 12 prerequisite probe covering allocation, a custom kernel, and cuBLAS FP32/BF16 matrix multiplication;
+- focused native tests and installable CMake package metadata.
 
-and step-by-step examples.
+This list reports only behavior exercised by the current build and tests. The planned runtime, training, model conversion, multimodal inference, plugin interface, and historical AlexNet migration oracle are not support claims until their acceptance commands have run and evidence has been recorded.
 
-## Custom distributions
+## Build
 
- - [Intel Caffe](https://github.com/BVLC/caffe/tree/intel) (Optimized for CPU and support for multi-node), in particular Intel® Xeon processors.
-- [OpenCL Caffe](https://github.com/BVLC/caffe/tree/opencl) e.g. for AMD or Intel devices.
-- [Windows Caffe](https://github.com/BVLC/caffe/tree/windows)
+See [docs/build.md](docs/build.md) for the supported CPU and CUDA commands. The repository root is the only supported CMake entry point.
 
-## Community
+```sh
+cmake -S . -B build-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-cpu
+ctest --test-dir build-cpu --output-on-failure
+```
 
-[![Join the chat at https://gitter.im/BVLC/caffe](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/BVLC/caffe?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge)
+## Design and acceptance plan
 
-Please join the [caffe-users group](https://groups.google.com/forum/#!forum/caffe-users) or [gitter chat](https://gitter.im/BVLC/caffe) to ask questions and talk about methods and models.
-Framework development discussions and thorough bug reports are collected on [Issues](https://github.com/BVLC/caffe/issues).
+[docs/architecture.md](docs/architecture.md) is the canonical architecture, model-selection, migration, and acceptance plan. [AGENTS.md](AGENTS.md) records the repository operating rules.
 
-Happy brewing!
+## Heritage, license, and citation
 
-## License and Citation
+Caffe was created by Yangqing Jia during his PhD at UC Berkeley and developed by Berkeley AI Research (BAIR), the Berkeley Vision and Learning Center (BVLC), and community contributors. The project remains available under the [BSD 2-Clause license](LICENSE); see [CONTRIBUTORS.md](CONTRIBUTORS.md) for historical contributors.
 
-Caffe is released under the [BSD 2-Clause license](https://github.com/BVLC/caffe/blob/master/LICENSE).
-The BAIR/BVLC reference models are released for unrestricted use.
+If Caffe helps your research, cite:
 
-Please cite Caffe in your publications if it helps your research:
-
-    @article{jia2014caffe,
-      Author = {Jia, Yangqing and Shelhamer, Evan and Donahue, Jeff and Karayev, Sergey and Long, Jonathan and Girshick, Ross and Guadarrama, Sergio and Darrell, Trevor},
-      Journal = {arXiv preprint arXiv:1408.5093},
-      Title = {Caffe: Convolutional Architecture for Fast Feature Embedding},
-      Year = {2014}
-    }
+```bibtex
+@article{jia2014caffe,
+  Author = {Jia, Yangqing and Shelhamer, Evan and Donahue, Jeff and Karayev, Sergey and Long, Jonathan and Girshick, Ross and Guadarrama, Sergio and Darrell, Trevor},
+  Journal = {arXiv preprint arXiv:1408.5093},
+  Title = {Caffe: Convolutional Architecture for Fast Feature Embedding},
+  Year = {2014}
+}
+```
