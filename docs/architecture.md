@@ -32,27 +32,41 @@ Phase 0 must compile and execute a CUDA allocation/kernel/cuBLAS probe before CU
 
 ## Selected model targets
 
-### Qwen
+### Qwen multimodal
 
-- Checkpoint: `Qwen/Qwen2-VL-2B-Instruct`.
-- Pinned planning revision: `1860c46f12b7449d0f5b426a7474ab715342bc65`.
-- Safetensors payload reported from repository metadata: 4,418,050,768 bytes (4.115 GiB).
-- Public, Apache-2.0 model family.
+- Checkpoint: `Qwen/Qwen3-VL-2B-Instruct`.
+- Pinned revision: `89644892e4d85e24eaac8bacfd4f463576704203`.
+- Safetensors payload: 4,255,140,312 bytes (3.963 GiB).
+- Weight SHA-256: `7de1838c87a5349b016c26a1c3f7d2bc400a3d485f95ef39a7059ffd734977a0`.
+- Official repository, public and ungated at selection time.
 
-Initial envelope: one still image, batch one, greedy decoding, at most 2,048 combined positions, at most 128 generated tokens, and an explicit image-token cap. Required model behavior includes the vision tower and merger, dynamic-resolution preprocessing within that cap, multimodal RoPE, visual-token insertion, GQA, and KV-cache decode. A text decoder with an image wrapper does not count.
+This is the newest official small generative Qwen vision-language family suitable for the local footprint. Qwen 4 is newer by release date, but its current official checkpoint is a 35B-total MoE (3B active); it is not a small stored model and is not the first target.
 
-### Gemma
+Initial envelope: one still image, batch one, greedy decoding, at most 2,048 combined positions, at most 128 generated tokens, and an explicit image-token cap. Required model behavior includes the actual Qwen3-VL vision encoder/merger, pinned image preprocessing, multimodal position handling, visual-token insertion, GQA, and KV-cache decode. A text decoder with an image wrapper does not count.
 
-- Checkpoint: `google/gemma-3-4b-it`.
-- Pinned planning revision: `093f9f388b31de276ce2de164bdc2081324b9767`.
-- Safetensors payload reported from repository metadata: 8,600,277,880 bytes (8.010 GiB).
-- Access-gated under Google's Gemma terms. Authorized access is a precondition; credentials must never enter Git, evidence commands, or manifests.
+### Qwen text
 
-Gemma 3 4B is selected instead of Gemma 3n E2B. The inspected Gemma 3n E2B payload is larger (10.132 GiB) and its effective-size machinery adds first-pass conversion/runtime complexity. Gemma 3 1B is text-only and is not a substitute.
+- Checkpoint: `Qwen/Qwen3-0.6B`.
+- Pinned revision: `c1899de289a04d12100db370d81485cdf75e47ca`.
+- Safetensors payload: 1,503,300,328 bytes (1.400 GiB).
+- Weight SHA-256: `f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b`.
+- Official repository, public and ungated at selection time.
 
-Required behavior includes the SigLIP vision tower, exact preprocessing and projection, image-token insertion and visibility, Gemma RMSNorm and embedding scaling, explicit head dimensions and Q/K normalization, local/global attention and RoPE behavior, and their KV-cache semantics.
+Add deterministic conversion and native C++ text generation for this checkpoint before Qwen3-VL full-model integration. It exercises Qwen tokenizer, RMSNorm, RoPE, GQA, SwiGLU, tied embeddings, prefill, and cached decode without the vision tower, providing a smaller debugging and conformance target. Qwen 4 has no comparably small official dense text checkpoint at selection time.
 
-Models are processed sequentially. Source and converted copies may not coexist for both families under the current disk budget.
+### Gemma multimodal
+
+- Checkpoint: `google/gemma-4-E2B-it`.
+- Pinned revision: `4adf15748de9e1a0097b6274cee9c15836c41c37`.
+- Safetensors payload: 10,246,621,918 bytes (9.543 GiB).
+- Weight SHA-256: `2db5482b20d746879bb3ef79b5203e9075a2e2b98f54ec7c2f281c1477ddc550`.
+- Official repository, public and ungated at selection time; applicable Gemma terms still govern use and redistribution.
+
+Gemma 4 E2B replaces the earlier Gemma 3 4B planning target because it is the newest small multimodal Gemma generation. Its effective parameter label does not equal its stored payload, so the 9.543 GiB artifact—not “2B”—drives disk preflight.
+
+Required behavior is defined by the pinned Gemma 4 config and processor. It includes every modality used by the one-image text-generation acceptance path, exact preprocessing and projection, image-token insertion/visibility, normalization and embedding conventions, attention/RoPE behavior, and KV-cache semantics. Unsupported audio/video or processor modes must fail explicitly rather than being advertised.
+
+Models are processed sequentially. Source and converted copies may not coexist for all three targets under the current disk budget.
 
 ## Public runtime design
 
@@ -230,7 +244,7 @@ Acceptance:
 - Host/toolchain and storage report.
 - CPU and CUDA compile/run probes, including cuBLAS FP32 and BF16 GEMMs.
 - Locked model revisions and dependency hashes.
-- Gemma authorized-access decision.
+- Reconfirm official access, model terms, and payload hashes before each download.
 
 ### 1. One graph, two backends
 
@@ -240,19 +254,23 @@ Replacement CMake targets; `Blob`; registries; graph validation; CPU/CUDA `Linea
 
 Vertical slices: linear regression and AdamW; embedding/norm/GELU/causal attention/cross-entropy; one transformer block; full tiny GPT; checkpoint/resume and sampling. Each behavior begins with a failing test.
 
-### 3. Qwen image inference
+### 3. Qwen text inference
 
-Safetensors loader; synthetic deterministic converter; actual conversion; tokenizer/image parity; vision tower/merger parity; decoder prefill/cache parity; real image-plus-text generation. Require deterministic actual conversion, no delegated inference, image-substitution sensitivity, named intermediate comparisons, repeatable tokens, and measured memory.
+Safetensors loader; synthetic deterministic converter; actual `Qwen/Qwen3-0.6B` conversion; tokenizer parity; RMSNorm/RoPE/GQA/SwiGLU and logits parity; decoder prefill/cache parity; real greedy text generation. Require byte-identical conversion, no delegated inference, named intermediate comparisons, repeatable token IDs, and measured memory.
 
-### 4. Gemma image inference
+### 4. Qwen multimodal inference
 
-Repeat the vertical sequence with authorized pinned weights, including tests that cross local-attention boundaries and exercise global layers and image visibility masks. Qwen passing does not count for Gemma.
+Extend the shared Qwen3 decoder path for `Qwen/Qwen3-VL-2B-Instruct`: actual conversion; tokenizer/image parity; Qwen3-VL vision encoder/merger parity; multimodal position and insertion parity; image-plus-text generation. Require deterministic actual conversion, no delegated inference, image-substitution sensitivity, named intermediate comparisons, repeatable tokens, and measured memory.
 
-### 5. Extension boundary
+### 5. Gemma multimodal inference
+
+Repeat the vertical sequence for `google/gemma-4-E2B-it`, including pinned processor/tokenizer checks and tests for every attention, modality, and cache behavior in the supported one-image envelope. Qwen passing does not count for Gemma.
+
+### 6. Extension boundary
 
 Installed SDK/CMake package, plugin ABI, out-of-tree layer/backend examples, capability reporting, ABI rejection/lifetime tests, and scan proving core/layers/models/solvers contain no backend-specific preprocessor branches.
 
-### 6. Documentation and reproduction
+### 7. Documentation and reproduction
 
 Build, training, conversion, models, backends, plugins, limitations, and evidence on `gh-pages`. Reproduce from a clean checkout, publish source commit, and fetch/link-check the live site.
 
