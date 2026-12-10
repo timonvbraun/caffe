@@ -44,6 +44,33 @@ int main() {
     }
   }
 
+  const caffe::Net linear_net(
+      {"projection", {"input", "weight"},
+       {{"project", "Linear", {"input", "weight"}, {"output"}}},
+       {"output"}});
+  caffe::Blob input =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, {2, 3});
+  caffe::Blob weight =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, {2, 3});
+  auto* input_data = static_cast<float*>(input.mutable_cpu_data());
+  auto* weight_data = static_cast<float*>(weight.mutable_cpu_data());
+  const float input_values[] = {1.0F, 2.0F, 3.0F, -1.0F, 0.5F, 2.0F};
+  const float weight_values[] = {2.0F, 0.0F, -1.0F, 1.0F, 3.0F, 2.0F};
+  for (int index = 0; index < 6; ++index) {
+    input_data[index] = input_values[index];
+    weight_data[index] = weight_values[index];
+  }
+  const std::map<std::string, caffe::Blob> linear_outputs =
+      linear_net.forward(context, {{"input", input}, {"weight", weight}});
+  const auto* projected =
+      static_cast<const float*>(linear_outputs.at("output").cpu_data());
+  const float expected_projection[] = {-1.0F, 13.0F, -4.0F, 4.5F};
+  for (int index = 0; index < 4; ++index) {
+    if (projected[index] != expected_projection[index]) {
+      return EXIT_FAILURE;
+    }
+  }
+
   try {
     (void)caffe::Net({"invalid", {"left"},
                       {{"sum", "Add", {"left", "missing"}, {"total"}}},

@@ -46,12 +46,23 @@ std::map<std::string, Blob> Net::forward(
 
   std::map<std::string, Blob> blobs = inputs;
   for (const LayerDefinition& layer : definition_.layers) {
-    if (layer.type != "Add" || layer.bottom.size() != 2 ||
-        layer.top.size() != 1) {
-      throw std::invalid_argument("Net supports only two-input Add layers");
+    if (layer.bottom.size() != 2 || layer.top.size() != 1) {
+      throw std::invalid_argument(
+          "Net supports only two-input, one-output layers");
     }
-    Blob output = AddLayer().forward(context, blobs.at(layer.bottom[0]),
+
+    Blob output = [&]() {
+      if (layer.type == "Add") {
+        return AddLayer().forward(context, blobs.at(layer.bottom[0]),
+                                  blobs.at(layer.bottom[1]));
+      }
+      if (layer.type == "Linear") {
+        return LinearLayer().forward(context, blobs.at(layer.bottom[0]),
                                      blobs.at(layer.bottom[1]));
+      }
+      throw std::invalid_argument("Net does not support layer type: " +
+                                  layer.type);
+    }();
     blobs.insert_or_assign(layer.top[0], std::move(output));
   }
 
