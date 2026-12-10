@@ -524,15 +524,15 @@ Net Net::from_json(std::string_view json) {
     const auto& attrs =
         require_object(require_member(layer, "attrs", "layer"), "layer attrs");
     if (!attrs.empty()) {
-      json_error("Add v1 does not accept attributes");
+      json_error("schema-v1 layers do not accept attributes");
     }
     LayerDefinition parsed_layer;
     parsed_layer.name =
         require_string(require_member(layer, "name", "layer"), "layer name");
     parsed_layer.type =
         require_string(require_member(layer, "type", "layer"), "layer type");
-    if (parsed_layer.type != "Add") {
-      json_error("schema-v1 JSON currently supports only Add layers");
+    if (parsed_layer.type != "Add" && parsed_layer.type != "Linear") {
+      json_error("schema-v1 JSON currently supports only Add and Linear layers");
     }
     parsed_layer.bottom = parse_string_array(
         require_member(layer, "bottom", "layer"), "layer bottom");

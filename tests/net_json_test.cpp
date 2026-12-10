@@ -28,12 +28,37 @@ constexpr const char* kAddGraph = R"json({
   "outputs": ["total"]
 })json";
 
+constexpr const char* kLinearGraph = R"json({
+  "schema_version": 1,
+  "name": "json_projection",
+  "inputs": {
+    "input": {"dtype": "f32", "shape": [2, 3]},
+    "weight": {"dtype": "f32", "shape": [2, 3]}
+  },
+  "layers": [
+    {
+      "name": "project",
+      "type": "Linear",
+      "bottom": ["input", "weight"],
+      "top": ["output"],
+      "attrs": {}
+    }
+  ],
+  "outputs": ["output"]
+})json";
+
 caffe::Blob make_input(const std::shared_ptr<caffe::Backend>& backend,
                        caffe::Device device,
-                       const std::vector<float>& values) {
+                       const std::vector<float>& values,
+                       std::vector<std::int64_t> shape = {}) {
+  if (shape.empty()) {
+    shape = {static_cast<std::int64_t>(values.size())};
+  }
   caffe::Blob host = caffe::Blob::allocate_cpu(
-      caffe::DType::kFloat32,
-      {static_cast<std::int64_t>(values.size())});
+      caffe::DType::kFloat32, shape);
+  if (host.element_count() != values.size()) {
+    throw std::invalid_argument("make_input shape does not match values");
+  }
   auto* host_data = static_cast<float*>(host.mutable_cpu_data());
   for (std::size_t index = 0; index < values.size(); ++index) {
     host_data[index] = values[index];
@@ -42,8 +67,7 @@ caffe::Blob make_input(const std::shared_ptr<caffe::Backend>& backend,
     return host;
   }
   caffe::Blob device_blob = caffe::Blob::allocate(
-      backend, device, caffe::DType::kFloat32,
-      {static_cast<std::int64_t>(values.size())});
+      backend, device, caffe::DType::kFloat32, shape);
   device_blob.copy_from(host);
   return device_blob;
 }
@@ -121,6 +145,25 @@ int main(int argc, char** argv) {
   const float expected[] = {1.5F, 3.5F, 2.0F};
   for (int index = 0; index < 3; ++index) {
     if (values[index] != expected[index]) {
+      return EXIT_FAILURE;
+    }
+  }
+
+  const caffe::Net linear_net = caffe::Net::from_json(kLinearGraph);
+  const caffe::Blob input = make_input(
+      backend, device, {1.0F, 2.0F, 3.0F, -1.0F, 0.5F, 2.0F}, {2, 3});
+  const caffe::Blob weight = make_input(
+      backend, device, {2.0F, 0.0F, -1.0F, 1.0F, 3.0F, 2.0F}, {2, 3});
+  const auto linear_outputs = linear_net.forward(
+      context, {{"input", input}, {"weight", weight}});
+  caffe::Blob host_projection =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, {2, 2});
+  host_projection.copy_from(linear_outputs.at("output"));
+  const auto* projected =
+      static_cast<const float*>(host_projection.cpu_data());
+  const float expected_projection[] = {-1.0F, 13.0F, -4.0F, 4.5F};
+  for (int index = 0; index < 4; ++index) {
+    if (projected[index] != expected_projection[index]) {
       return EXIT_FAILURE;
     }
   }
