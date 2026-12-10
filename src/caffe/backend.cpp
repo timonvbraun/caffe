@@ -326,6 +326,182 @@ class CpuEmbeddingBackwardKernel final : public PreparedKernel {
   KernelRequest request_;
 };
 
+class CpuLayerNormKernel final : public PreparedKernel {
+ public:
+  explicit CpuLayerNormKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 3 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || inputs[2] == nullptr ||
+        outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "LayerNorm v1 received invalid execution arguments");
+    }
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+      require_blob(*inputs[index], request_.input_shapes[index]);
+    }
+    require_blob(*outputs[0], request_.output_shapes[0]);
+    for (const Blob* input : inputs) {
+      if (storage_ranges_overlap(*input, *outputs[0])) {
+        throw std::invalid_argument(
+            "LayerNorm v1 input and output storage overlap");
+      }
+    }
+
+    const auto* input = static_cast<const float*>(inputs[0]->cpu_data());
+    const auto* scale = static_cast<const float*>(inputs[1]->cpu_data());
+    const auto* bias = static_cast<const float*>(inputs[2]->cpu_data());
+    auto* output = static_cast<float*>(outputs[0]->mutable_cpu_data());
+    const std::uint64_t width =
+        static_cast<std::uint64_t>(request_.input_shapes[0].back());
+    const std::uint64_t rows = inputs[0]->element_count() / width;
+    const float epsilon =
+        static_cast<float>(request_.attributes.at("epsilon"));
+    for (std::uint64_t row = 0; row < rows; ++row) {
+      float mean = 0.0F;
+      for (std::uint64_t column = 0; column < width; ++column) {
+        mean += input[row * width + column];
+      }
+      mean /= static_cast<float>(width);
+      float variance = 0.0F;
+      for (std::uint64_t column = 0; column < width; ++column) {
+        const float centered = input[row * width + column] - mean;
+        variance += centered * centered;
+      }
+      variance /= static_cast<float>(width);
+      const float inverse_standard_deviation =
+          1.0F / std::sqrt(variance + epsilon);
+      for (std::uint64_t column = 0; column < width; ++column) {
+        output[row * width + column] =
+            (input[row * width + column] - mean) *
+                inverse_standard_deviation * scale[column] +
+            bias[column];
+      }
+    }
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "LayerNorm v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
+class CpuLayerNormBackwardKernel final : public PreparedKernel {
+ public:
+  explicit CpuLayerNormBackwardKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 3 || outputs.size() != 3 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || inputs[2] == nullptr ||
+        outputs[0] == nullptr || outputs[1] == nullptr || outputs[2] == nullptr) {
+      throw std::invalid_argument(
+          "LayerNormBackward v1 received invalid execution arguments");
+    }
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+      require_blob(*inputs[index], request_.input_shapes[index]);
+      require_blob(*outputs[index], request_.output_shapes[index]);
+    }
+    for (const Blob* input : inputs) {
+      for (const Blob* output : outputs) {
+        if (storage_ranges_overlap(*input, *output)) {
+          throw std::invalid_argument(
+              "LayerNormBackward v1 input and output storage overlap");
+        }
+      }
+    }
+    for (std::size_t index = 0; index < outputs.size(); ++index) {
+      for (std::size_t other = 0; other < index; ++other) {
+        if (storage_ranges_overlap(*outputs[index], *outputs[other])) {
+          throw std::invalid_argument(
+              "LayerNormBackward v1 output storage overlaps");
+        }
+      }
+    }
+
+    const auto* input = static_cast<const float*>(inputs[0]->cpu_data());
+    const auto* scale = static_cast<const float*>(inputs[1]->cpu_data());
+    const auto* output_gradient =
+        static_cast<const float*>(inputs[2]->cpu_data());
+    auto* input_gradient = static_cast<float*>(outputs[0]->mutable_cpu_data());
+    auto* scale_gradient = static_cast<float*>(outputs[1]->mutable_cpu_data());
+    auto* bias_gradient = static_cast<float*>(outputs[2]->mutable_cpu_data());
+    const std::uint64_t width =
+        static_cast<std::uint64_t>(request_.input_shapes[0].back());
+    const std::uint64_t rows = inputs[0]->element_count() / width;
+    const float epsilon =
+        static_cast<float>(request_.attributes.at("epsilon"));
+    for (std::uint64_t column = 0; column < width; ++column) {
+      scale_gradient[column] = 0.0F;
+      bias_gradient[column] = 0.0F;
+    }
+    for (std::uint64_t row = 0; row < rows; ++row) {
+      float mean = 0.0F;
+      for (std::uint64_t column = 0; column < width; ++column) {
+        mean += input[row * width + column];
+      }
+      mean /= static_cast<float>(width);
+      float variance = 0.0F;
+      for (std::uint64_t column = 0; column < width; ++column) {
+        const float centered = input[row * width + column] - mean;
+        variance += centered * centered;
+      }
+      variance /= static_cast<float>(width);
+      const float inverse_standard_deviation =
+          1.0F / std::sqrt(variance + epsilon);
+      float gradient_sum = 0.0F;
+      float gradient_normalized_sum = 0.0F;
+      for (std::uint64_t column = 0; column < width; ++column) {
+        const float normalized =
+            (input[row * width + column] - mean) * inverse_standard_deviation;
+        const float scaled_gradient =
+            output_gradient[row * width + column] * scale[column];
+        gradient_sum += scaled_gradient;
+        gradient_normalized_sum += scaled_gradient * normalized;
+        scale_gradient[column] +=
+            output_gradient[row * width + column] * normalized;
+        bias_gradient[column] += output_gradient[row * width + column];
+      }
+      for (std::uint64_t column = 0; column < width; ++column) {
+        const float normalized =
+            (input[row * width + column] - mean) * inverse_standard_deviation;
+        const float scaled_gradient =
+            output_gradient[row * width + column] * scale[column];
+        input_gradient[row * width + column] =
+            inverse_standard_deviation / static_cast<float>(width) *
+            (static_cast<float>(width) * scaled_gradient - gradient_sum -
+             normalized * gradient_normalized_sum);
+      }
+    }
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "LayerNormBackward v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CpuMeanSquaredErrorKernel final : public PreparedKernel {
  public:
   explicit CpuMeanSquaredErrorKernel(KernelRequest request)
@@ -601,6 +777,32 @@ class CpuBackend final : public Backend {
       }
     }
     if (request.mode == ExecutionMode::kInference &&
+        request.operation == "LayerNorm" &&
+        request.input_shapes.size() == 3 && request.output_shapes.size() == 1 &&
+        !request.input_shapes[0].empty() &&
+        request.input_shapes[0].back() > 0 &&
+        request.input_shapes[1] ==
+            std::vector<std::int64_t>{request.input_shapes[0].back()} &&
+        request.input_shapes[2] == request.input_shapes[1] &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        valid_layer_norm_attributes(request)) {
+      return std::make_unique<CpuLayerNormKernel>(request);
+    }
+    if (request.mode == ExecutionMode::kTraining &&
+        request.operation == "LayerNormBackward" &&
+        request.input_shapes.size() == 3 && request.output_shapes.size() == 3 &&
+        !request.input_shapes[0].empty() &&
+        request.input_shapes[0].back() > 0 &&
+        request.input_shapes[1] ==
+            std::vector<std::int64_t>{request.input_shapes[0].back()} &&
+        request.input_shapes[2] == request.input_shapes[0] &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        request.output_shapes[1] == request.input_shapes[1] &&
+        request.output_shapes[2] == request.input_shapes[1] &&
+        valid_layer_norm_attributes(request)) {
+      return std::make_unique<CpuLayerNormBackwardKernel>(request);
+    }
+    if (request.mode == ExecutionMode::kInference &&
         request.operation == "MeanSquaredError" &&
         request.input_shapes.size() == 2 && request.output_shapes.size() == 1 &&
         request.input_shapes[0] == request.input_shapes[1] &&
@@ -641,6 +843,19 @@ class CpuBackend final : public Backend {
   }
 
  private:
+  static bool valid_layer_norm_attributes(const KernelRequest& request) {
+    if (request.attributes.size() != 1) {
+      return false;
+    }
+    const auto epsilon = request.attributes.find("epsilon");
+    if (epsilon == request.attributes.end()) {
+      return false;
+    }
+    const float epsilon_f32 = static_cast<float>(epsilon->second);
+    return std::isfinite(epsilon->second) && epsilon->second > 0.0 &&
+           std::isfinite(epsilon_f32) && epsilon_f32 > 0.0F;
+  }
+
   static bool valid_adamw_attributes(const KernelRequest& request) {
     if (request.attributes.size() != 6) {
       return false;

@@ -1,6 +1,7 @@
 #include "caffe/layer.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <utility>
 
@@ -218,6 +219,93 @@ Blob EmbeddingLayer::backward(const ExecutionContext& context,
                               true};
   context.execute(request, {&indices, &output_gradient}, {&weight_gradient});
   return weight_gradient;
+}
+
+LayerNormLayer::LayerNormLayer(float epsilon) : epsilon_(epsilon) {
+  if (!std::isfinite(epsilon_) || epsilon_ <= 0.0F) {
+    throw std::invalid_argument("LayerNorm epsilon must be finite and positive");
+  }
+}
+
+Blob LayerNormLayer::forward(const ExecutionContext& context, const Blob& input,
+                             const Blob& scale, const Blob& bias) const {
+  if (input.dtype() != DType::kFloat32 || scale.dtype() != DType::kFloat32 ||
+      bias.dtype() != DType::kFloat32) {
+    throw std::invalid_argument("LayerNorm v1 requires FP32 inputs");
+  }
+  if (input.shape().empty() || input.shape().back() == 0 ||
+      scale.shape() != std::vector<std::int64_t>{input.shape().back()} ||
+      bias.shape() != scale.shape()) {
+    throw std::invalid_argument(
+        "LayerNorm input, scale, and bias shapes are incompatible");
+  }
+  if (!input.is_contiguous() || !scale.is_contiguous() ||
+      !bias.is_contiguous()) {
+    throw std::invalid_argument("LayerNorm inputs must be contiguous");
+  }
+  if (input.device() != context.device() || scale.device() != context.device() ||
+      bias.device() != context.device()) {
+    throw std::invalid_argument(
+        "LayerNorm inputs must be on the execution device");
+  }
+
+  Blob output = Blob::allocate(context.backend(), context.device(),
+                               DType::kFloat32, input.shape());
+  KernelRequest request{"LayerNorm",
+                        1,
+                        DType::kFloat32,
+                        {input.shape(), scale.shape(), bias.shape()},
+                        {input.shape()},
+                        context.device(),
+                        ExecutionMode::kInference,
+                        true};
+  request.attributes.emplace("epsilon", epsilon_);
+  context.execute(request, {&input, &scale, &bias}, {&output});
+  return output;
+}
+
+LayerNormGradients LayerNormLayer::backward(
+    const ExecutionContext& context, const Blob& input, const Blob& scale,
+    const Blob& output_gradient) const {
+  if (input.dtype() != DType::kFloat32 || scale.dtype() != DType::kFloat32 ||
+      output_gradient.dtype() != DType::kFloat32) {
+    throw std::invalid_argument("LayerNorm backward v1 requires FP32 inputs");
+  }
+  if (input.shape().empty() || input.shape().back() == 0 ||
+      scale.shape() != std::vector<std::int64_t>{input.shape().back()} ||
+      output_gradient.shape() != input.shape()) {
+    throw std::invalid_argument(
+        "LayerNorm backward input and gradient shapes are incompatible");
+  }
+  if (!input.is_contiguous() || !scale.is_contiguous() ||
+      !output_gradient.is_contiguous()) {
+    throw std::invalid_argument("LayerNorm backward inputs must be contiguous");
+  }
+  if (input.device() != context.device() || scale.device() != context.device() ||
+      output_gradient.device() != context.device()) {
+    throw std::invalid_argument(
+        "LayerNorm backward inputs must be on the execution device");
+  }
+
+  LayerNormGradients gradients{
+      Blob::allocate(context.backend(), context.device(), DType::kFloat32,
+                     input.shape()),
+      Blob::allocate(context.backend(), context.device(), DType::kFloat32,
+                     scale.shape()),
+      Blob::allocate(context.backend(), context.device(), DType::kFloat32,
+                     scale.shape())};
+  KernelRequest request{"LayerNormBackward",
+                        1,
+                        DType::kFloat32,
+                        {input.shape(), scale.shape(), output_gradient.shape()},
+                        {input.shape(), scale.shape(), scale.shape()},
+                        context.device(),
+                        ExecutionMode::kTraining,
+                        true};
+  request.attributes.emplace("epsilon", epsilon_);
+  context.execute(request, {&input, &scale, &output_gradient},
+                  {&gradients.input, &gradients.scale, &gradients.bias});
+  return gradients;
 }
 
 Blob MeanSquaredErrorLayer::forward(const ExecutionContext& context,

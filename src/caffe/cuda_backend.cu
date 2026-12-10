@@ -146,6 +146,106 @@ __global__ void embedding_backward_f32_kernel(
   }
 }
 
+__global__ void layer_norm_f32_kernel(
+    const float* input, const float* scale, const float* bias, float* output,
+    std::uint64_t rows, std::uint64_t width, float epsilon) {
+  const std::uint64_t row =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (row < rows) {
+    float mean = 0.0F;
+    for (std::uint64_t column = 0; column < width; ++column) {
+      mean += input[row * width + column];
+    }
+    mean /= static_cast<float>(width);
+    float variance = 0.0F;
+    for (std::uint64_t column = 0; column < width; ++column) {
+      const float centered = input[row * width + column] - mean;
+      variance += centered * centered;
+    }
+    variance /= static_cast<float>(width);
+    const float inverse_standard_deviation = rsqrtf(variance + epsilon);
+    for (std::uint64_t column = 0; column < width; ++column) {
+      output[row * width + column] =
+          (input[row * width + column] - mean) *
+              inverse_standard_deviation * scale[column] +
+          bias[column];
+    }
+  }
+}
+
+__global__ void layer_norm_backward_input_f32_kernel(
+    const float* input, const float* scale, const float* output_gradient,
+    float* input_gradient, std::uint64_t rows, std::uint64_t width,
+    float epsilon) {
+  const std::uint64_t row =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (row < rows) {
+    float mean = 0.0F;
+    for (std::uint64_t column = 0; column < width; ++column) {
+      mean += input[row * width + column];
+    }
+    mean /= static_cast<float>(width);
+    float variance = 0.0F;
+    for (std::uint64_t column = 0; column < width; ++column) {
+      const float centered = input[row * width + column] - mean;
+      variance += centered * centered;
+    }
+    variance /= static_cast<float>(width);
+    const float inverse_standard_deviation = rsqrtf(variance + epsilon);
+    float gradient_sum = 0.0F;
+    float gradient_normalized_sum = 0.0F;
+    for (std::uint64_t column = 0; column < width; ++column) {
+      const float normalized =
+          (input[row * width + column] - mean) * inverse_standard_deviation;
+      const float scaled_gradient =
+          output_gradient[row * width + column] * scale[column];
+      gradient_sum += scaled_gradient;
+      gradient_normalized_sum += scaled_gradient * normalized;
+    }
+    for (std::uint64_t column = 0; column < width; ++column) {
+      const float normalized =
+          (input[row * width + column] - mean) * inverse_standard_deviation;
+      const float scaled_gradient =
+          output_gradient[row * width + column] * scale[column];
+      input_gradient[row * width + column] =
+          inverse_standard_deviation / static_cast<float>(width) *
+          (static_cast<float>(width) * scaled_gradient - gradient_sum -
+           normalized * gradient_normalized_sum);
+    }
+  }
+}
+
+__global__ void layer_norm_backward_parameter_f32_kernel(
+    const float* input, const float* output_gradient, float* scale_gradient,
+    float* bias_gradient, std::uint64_t rows, std::uint64_t width,
+    float epsilon) {
+  const std::uint64_t column =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (column < width) {
+    float scale_sum = 0.0F;
+    float bias_sum = 0.0F;
+    for (std::uint64_t row = 0; row < rows; ++row) {
+      float mean = 0.0F;
+      for (std::uint64_t feature = 0; feature < width; ++feature) {
+        mean += input[row * width + feature];
+      }
+      mean /= static_cast<float>(width);
+      float variance = 0.0F;
+      for (std::uint64_t feature = 0; feature < width; ++feature) {
+        const float centered = input[row * width + feature] - mean;
+        variance += centered * centered;
+      }
+      variance /= static_cast<float>(width);
+      const float normalized =
+          (input[row * width + column] - mean) * rsqrtf(variance + epsilon);
+      scale_sum += output_gradient[row * width + column] * normalized;
+      bias_sum += output_gradient[row * width + column];
+    }
+    scale_gradient[column] = scale_sum;
+    bias_gradient[column] = bias_sum;
+  }
+}
+
 __global__ void mean_squared_error_f32_kernel(const float* prediction,
                                               const float* target,
                                               float* output,
@@ -508,6 +608,148 @@ class CudaEmbeddingBackwardKernel final : public PreparedKernel {
   KernelRequest request_;
 };
 
+class CudaLayerNormKernel final : public PreparedKernel {
+ public:
+  explicit CudaLayerNormKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 3 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || inputs[2] == nullptr ||
+        outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "LayerNorm v1 received invalid execution arguments");
+    }
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+      require_blob(*inputs[index], request_.input_shapes[index]);
+    }
+    require_blob(*outputs[0], request_.output_shapes[0]);
+    for (const Blob* input : inputs) {
+      if (storage_ranges_overlap(*input, *outputs[0])) {
+        throw std::invalid_argument(
+            "LayerNorm v1 input and output storage overlap");
+      }
+    }
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    const std::uint64_t width =
+        static_cast<std::uint64_t>(request_.input_shapes[0].back());
+    const std::uint64_t rows = inputs[0]->element_count() / width;
+    constexpr unsigned int threads = 128;
+    const std::uint64_t block_count = (rows + threads - 1) / threads;
+    if (block_count > std::numeric_limits<unsigned int>::max()) {
+      throw std::overflow_error("LayerNorm v1 CUDA launch exceeds grid limit");
+    }
+    if (rows != 0) {
+      layer_norm_f32_kernel<<<static_cast<unsigned int>(block_count), threads>>>(
+          static_cast<const float*>(inputs[0]->data(request_.device)),
+          static_cast<const float*>(inputs[1]->data(request_.device)),
+          static_cast<const float*>(inputs[2]->data(request_.device)),
+          static_cast<float*>(outputs[0]->mutable_data(request_.device)), rows,
+          width, static_cast<float>(request_.attributes.at("epsilon")));
+      check_cuda(cudaGetLastError(), "LayerNorm v1 CUDA launch");
+    }
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "LayerNorm v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
+class CudaLayerNormBackwardKernel final : public PreparedKernel {
+ public:
+  explicit CudaLayerNormBackwardKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 3 || outputs.size() != 3 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || inputs[2] == nullptr ||
+        outputs[0] == nullptr || outputs[1] == nullptr || outputs[2] == nullptr) {
+      throw std::invalid_argument(
+          "LayerNormBackward v1 received invalid execution arguments");
+    }
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+      require_blob(*inputs[index], request_.input_shapes[index]);
+      require_blob(*outputs[index], request_.output_shapes[index]);
+    }
+    for (const Blob* input : inputs) {
+      for (const Blob* output : outputs) {
+        if (storage_ranges_overlap(*input, *output)) {
+          throw std::invalid_argument(
+              "LayerNormBackward v1 input and output storage overlap");
+        }
+      }
+    }
+    for (std::size_t index = 0; index < outputs.size(); ++index) {
+      for (std::size_t other = 0; other < index; ++other) {
+        if (storage_ranges_overlap(*outputs[index], *outputs[other])) {
+          throw std::invalid_argument(
+              "LayerNormBackward v1 output storage overlaps");
+        }
+      }
+    }
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    const std::uint64_t width =
+        static_cast<std::uint64_t>(request_.input_shapes[0].back());
+    const std::uint64_t rows = inputs[0]->element_count() / width;
+    constexpr unsigned int threads = 128;
+    const std::uint64_t row_blocks = (rows + threads - 1) / threads;
+    const std::uint64_t width_blocks = (width + threads - 1) / threads;
+    if (row_blocks > std::numeric_limits<unsigned int>::max() ||
+        width_blocks > std::numeric_limits<unsigned int>::max()) {
+      throw std::overflow_error(
+          "LayerNormBackward v1 CUDA launch exceeds grid limit");
+    }
+    const float epsilon =
+        static_cast<float>(request_.attributes.at("epsilon"));
+    if (rows != 0) {
+      layer_norm_backward_input_f32_kernel<<<
+          static_cast<unsigned int>(row_blocks), threads>>>(
+          static_cast<const float*>(inputs[0]->data(request_.device)),
+          static_cast<const float*>(inputs[1]->data(request_.device)),
+          static_cast<const float*>(inputs[2]->data(request_.device)),
+          static_cast<float*>(outputs[0]->mutable_data(request_.device)), rows,
+          width, epsilon);
+      check_cuda(cudaGetLastError(),
+                 "LayerNormBackward v1 CUDA input-gradient launch");
+    }
+    layer_norm_backward_parameter_f32_kernel<<<
+        static_cast<unsigned int>(width_blocks), threads>>>(
+        static_cast<const float*>(inputs[0]->data(request_.device)),
+        static_cast<const float*>(inputs[2]->data(request_.device)),
+        static_cast<float*>(outputs[1]->mutable_data(request_.device)),
+        static_cast<float*>(outputs[2]->mutable_data(request_.device)), rows,
+        width, epsilon);
+    check_cuda(cudaGetLastError(),
+               "LayerNormBackward v1 CUDA parameter-gradient launch");
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "LayerNormBackward v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CudaMeanSquaredErrorKernel final : public PreparedKernel {
  public:
   explicit CudaMeanSquaredErrorKernel(KernelRequest request)
@@ -807,6 +1049,32 @@ class CudaBackend final : public Backend {
       }
     }
     if (request.mode == ExecutionMode::kInference &&
+        request.operation == "LayerNorm" &&
+        request.input_shapes.size() == 3 && request.output_shapes.size() == 1 &&
+        !request.input_shapes[0].empty() &&
+        request.input_shapes[0].back() > 0 &&
+        request.input_shapes[1] ==
+            std::vector<std::int64_t>{request.input_shapes[0].back()} &&
+        request.input_shapes[2] == request.input_shapes[1] &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        valid_layer_norm_attributes(request)) {
+      return std::make_unique<CudaLayerNormKernel>(request);
+    }
+    if (request.mode == ExecutionMode::kTraining &&
+        request.operation == "LayerNormBackward" &&
+        request.input_shapes.size() == 3 && request.output_shapes.size() == 3 &&
+        !request.input_shapes[0].empty() &&
+        request.input_shapes[0].back() > 0 &&
+        request.input_shapes[1] ==
+            std::vector<std::int64_t>{request.input_shapes[0].back()} &&
+        request.input_shapes[2] == request.input_shapes[0] &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        request.output_shapes[1] == request.input_shapes[1] &&
+        request.output_shapes[2] == request.input_shapes[1] &&
+        valid_layer_norm_attributes(request)) {
+      return std::make_unique<CudaLayerNormBackwardKernel>(request);
+    }
+    if (request.mode == ExecutionMode::kInference &&
         request.operation == "MeanSquaredError" &&
         request.input_shapes.size() == 2 && request.output_shapes.size() == 1 &&
         request.input_shapes[0] == request.input_shapes[1] &&
@@ -847,6 +1115,19 @@ class CudaBackend final : public Backend {
   }
 
  private:
+  static bool valid_layer_norm_attributes(const KernelRequest& request) {
+    if (request.attributes.size() != 1) {
+      return false;
+    }
+    const auto epsilon = request.attributes.find("epsilon");
+    if (epsilon == request.attributes.end()) {
+      return false;
+    }
+    const float epsilon_f32 = static_cast<float>(epsilon->second);
+    return std::isfinite(epsilon->second) && epsilon->second > 0.0 &&
+           std::isfinite(epsilon_f32) && epsilon_f32 > 0.0F;
+  }
+
   static bool valid_adamw_attributes(const KernelRequest& request) {
     if (request.attributes.size() != 6) {
       return false;

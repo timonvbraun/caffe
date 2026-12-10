@@ -47,6 +47,26 @@ class EmbeddingLayer {
                 const Blob& weight, const Blob& output_gradient) const;
 };
 
+struct LayerNormGradients {
+  Blob input;
+  Blob scale;
+  Blob bias;
+};
+
+class LayerNormLayer {
+ public:
+  explicit LayerNormLayer(float epsilon);
+
+  Blob forward(const ExecutionContext& context, const Blob& input,
+               const Blob& scale, const Blob& bias) const;
+  LayerNormGradients backward(const ExecutionContext& context,
+                              const Blob& input, const Blob& scale,
+                              const Blob& output_gradient) const;
+
+ private:
+  float epsilon_;
+};
+
 class MeanSquaredErrorLayer {
  public:
   Blob forward(const ExecutionContext& context, const Blob& prediction,
