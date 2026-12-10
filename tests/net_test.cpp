@@ -104,6 +104,22 @@ int main() {
 
   try {
     (void)caffe::Net(
+        {"invalid", {"left"},
+         {{"malformed", "Add", {"left"}, {"output"}}}, {"output"}});
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+
+  try {
+    (void)caffe::Net(
+        {"invalid", {"left", "right"},
+         {{"malformed", "Add", {"left", "right"}, {}}}, {}});
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+
+  try {
+    (void)caffe::Net(
         {"invalid", {"left", "right"},
          {{"combine", "Add", {"left", "right"}, {"first"}},
           {"combine", "Add", {"first", "right"}, {"second"}}},
