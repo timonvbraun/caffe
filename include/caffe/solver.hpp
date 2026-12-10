@@ -55,6 +55,18 @@ struct SolverOptions {
   AdamWOptions optimizer;
 };
 
+struct SolverParameterState {
+  std::vector<std::int64_t> shape;
+  std::vector<float> values;
+  AdamWState optimizer;
+};
+
+struct SolverState {
+  AdamWOptions optimizer{};
+  std::uint64_t iteration = 0;
+  std::map<std::string, SolverParameterState> parameters;
+};
+
 class Solver {
  public:
   Solver(Net net, ExecutionContext context,
@@ -63,6 +75,8 @@ class Solver {
   Solver& operator=(const Solver&) = delete;
 
   Blob step(const std::map<std::string, Blob>& batch);
+  SolverState state() const;
+  void load_state(const SolverState& state);
   std::uint64_t iteration() const noexcept { return iteration_; }
   const Blob& parameter(std::string_view name) const;
 
@@ -71,6 +85,7 @@ class Solver {
   ExecutionContext context_;
   std::map<std::string, Blob> parameters_;
   std::map<std::string, std::unique_ptr<AdamW>> optimizers_;
+  AdamWOptions optimizer_options_;
   std::string loss_blob_;
   std::uint64_t iteration_ = 0;
 };

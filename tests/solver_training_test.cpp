@@ -123,5 +123,92 @@ int main(int argc, char** argv) {
     return EXIT_FAILURE;
   }
 
+  caffe::Blob checkpoint_weight =
+      make_blob(backend, device, {1, 1}, {0.0F});
+  caffe::Solver checkpoint_solver(
+      caffe::Net({"checkpoint_regression",
+                  {"x", "weight", "target"},
+                  {{"project", "Linear", {"x", "weight"}, {"prediction"}},
+                   {"loss", "MeanSquaredError", {"prediction", "target"},
+                    {"loss"}}},
+                  {"loss"}}),
+      context, {{"weight", checkpoint_weight}},
+      {"loss", {0.1F, 0.9F, 0.999F, 1.0e-8F, 0.0F}});
+  for (int iteration = 0; iteration < 5; ++iteration) {
+    (void)checkpoint_solver.step(batch);
+  }
+  const caffe::SolverState checkpoint = checkpoint_solver.state();
+
+  caffe::SolverState malformed_checkpoint = checkpoint;
+  malformed_checkpoint.parameters.at("weight").optimizer.shape = {2};
+  malformed_checkpoint.parameters.at("weight").optimizer.first_moment.resize(2);
+  malformed_checkpoint.parameters.at("weight").optimizer.second_moment.resize(2);
+  caffe::Blob malformed_weight = make_blob(backend, device, {1, 1}, {99.0F});
+  caffe::Solver malformed_solver(
+      caffe::Net({"malformed_checkpoint_regression",
+                  {"x", "weight", "target"},
+                  {{"project", "Linear", {"x", "weight"}, {"prediction"}},
+                   {"loss", "MeanSquaredError", {"prediction", "target"},
+                    {"loss"}}},
+                  {"loss"}}),
+      context, {{"weight", malformed_weight}},
+      {"loss", {0.1F, 0.9F, 0.999F, 1.0e-8F, 0.0F}});
+  try {
+    malformed_solver.load_state(malformed_checkpoint);
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+  if (malformed_solver.iteration() != 0 ||
+      scalar(malformed_solver.parameter("weight")) != 99.0F) {
+    return EXIT_FAILURE;
+  }
+
+  caffe::Blob incompatible_weight =
+      make_blob(backend, device, {1, 1}, {99.0F});
+  caffe::Solver incompatible_solver(
+      caffe::Net({"incompatible_checkpoint_regression",
+                  {"x", "weight", "target"},
+                  {{"project", "Linear", {"x", "weight"}, {"prediction"}},
+                   {"loss", "MeanSquaredError", {"prediction", "target"},
+                    {"loss"}}},
+                  {"loss"}}),
+      context, {{"weight", incompatible_weight}},
+      {"loss", {0.2F, 0.9F, 0.999F, 1.0e-8F, 0.0F}});
+  try {
+    incompatible_solver.load_state(checkpoint);
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+  if (incompatible_solver.iteration() != 0 ||
+      scalar(incompatible_solver.parameter("weight")) != 99.0F) {
+    return EXIT_FAILURE;
+  }
+
+  caffe::Blob resumed_weight = make_blob(backend, device, {1, 1}, {99.0F});
+  caffe::Solver resumed_solver(
+      caffe::Net({"resumed_regression",
+                  {"x", "weight", "target"},
+                  {{"project", "Linear", {"x", "weight"}, {"prediction"}},
+                   {"loss", "MeanSquaredError", {"prediction", "target"},
+                    {"loss"}}},
+                  {"loss"}}),
+      context, {{"weight", resumed_weight}},
+      {"loss", {0.1F, 0.9F, 0.999F, 1.0e-8F, 0.0F}});
+  resumed_solver.load_state(checkpoint);
+  if (resumed_solver.iteration() != 5 ||
+      scalar(resumed_solver.parameter("weight")) !=
+          scalar(checkpoint_solver.parameter("weight")) ||
+      !resumed_solver.parameter("weight").shares_storage_with(resumed_weight)) {
+    return EXIT_FAILURE;
+  }
+
+  const float uninterrupted_loss = scalar(checkpoint_solver.step(batch));
+  const float resumed_loss = scalar(resumed_solver.step(batch));
+  if (resumed_loss != uninterrupted_loss || resumed_solver.iteration() != 6 ||
+      scalar(resumed_solver.parameter("weight")) !=
+          scalar(checkpoint_solver.parameter("weight"))) {
+    return EXIT_FAILURE;
+  }
+
   return EXIT_SUCCESS;
 }

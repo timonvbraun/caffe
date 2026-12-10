@@ -154,6 +154,7 @@ Solver::Solver(Net net, ExecutionContext context,
     : net_(std::move(net)),
       context_(std::move(context)),
       parameters_(std::move(parameters)),
+      optimizer_options_(options.optimizer),
       loss_blob_(std::move(options.loss_blob)) {
   if (parameters_.empty()) {
     throw std::invalid_argument("Solver requires at least one parameter");
@@ -235,6 +236,94 @@ Blob Solver::step(const std::map<std::string, Blob>& batch) {
   }
   ++iteration_;
   return loss;
+}
+
+SolverState Solver::state() const {
+  SolverState result;
+  result.optimizer = optimizer_options_;
+  result.iteration = iteration_;
+  for (const auto& parameter : parameters_) {
+    SolverParameterState parameter_state;
+    parameter_state.shape = parameter.second.shape();
+    parameter_state.values.resize(
+        static_cast<std::size_t>(parameter.second.element_count()));
+    Blob host = Blob::allocate_cpu(DType::kFloat32, parameter_state.shape);
+    host.copy_from(parameter.second);
+    if (host.byte_size() != 0) {
+      std::memcpy(parameter_state.values.data(), host.cpu_data(),
+                  static_cast<std::size_t>(host.byte_size()));
+    }
+    parameter_state.optimizer = optimizers_.at(parameter.first)->state();
+    result.parameters.emplace(parameter.first, std::move(parameter_state));
+  }
+  return result;
+}
+
+void Solver::load_state(const SolverState& state) {
+  if (iteration_ != 0) {
+    throw std::logic_error("Solver state can only be loaded before its first step");
+  }
+  if (state.optimizer.learning_rate != optimizer_options_.learning_rate ||
+      state.optimizer.beta1 != optimizer_options_.beta1 ||
+      state.optimizer.beta2 != optimizer_options_.beta2 ||
+      state.optimizer.epsilon != optimizer_options_.epsilon ||
+      state.optimizer.weight_decay != optimizer_options_.weight_decay) {
+    throw std::invalid_argument(
+        "Solver state optimizer options do not match the Solver");
+  }
+  if (state.parameters.size() != parameters_.size()) {
+    throw std::invalid_argument(
+        "Solver state parameter names do not match the Solver");
+  }
+
+  std::map<std::string, std::unique_ptr<AdamW>> loaded_optimizers;
+  for (const auto& parameter : parameters_) {
+    const auto saved = state.parameters.find(parameter.first);
+    if (saved == state.parameters.end()) {
+      throw std::invalid_argument(
+          "Solver state parameter names do not match the Solver");
+    }
+    const std::size_t element_count =
+        static_cast<std::size_t>(parameter.second.element_count());
+    if (saved->second.shape != parameter.second.shape() ||
+        saved->second.values.size() != element_count) {
+      throw std::invalid_argument(
+          "Solver state parameter shape does not match the Solver: " +
+          parameter.first);
+    }
+    if (saved->second.optimizer.step_count != state.iteration) {
+      throw std::invalid_argument(
+          "Solver state optimizer step does not match its iteration");
+    }
+    if (state.iteration != 0 &&
+        saved->second.optimizer.shape != parameter.second.shape()) {
+      throw std::invalid_argument(
+          "Solver state optimizer shape does not match its parameter: " +
+          parameter.first);
+    }
+    auto optimizer = std::make_unique<AdamW>(optimizer_options_);
+    optimizer->load_state(saved->second.optimizer);
+    loaded_optimizers.emplace(parameter.first, std::move(optimizer));
+  }
+
+  std::map<std::string, Blob> loaded_parameters;
+  for (const auto& parameter : parameters_) {
+    const SolverParameterState& saved = state.parameters.at(parameter.first);
+    Blob host = Blob::allocate_cpu(DType::kFloat32, saved.shape);
+    if (host.byte_size() != 0) {
+      std::memcpy(host.mutable_cpu_data(), saved.values.data(),
+                  static_cast<std::size_t>(host.byte_size()));
+    }
+    Blob loaded = Blob::allocate(context_.backend(), context_.device(),
+                                 DType::kFloat32, saved.shape);
+    loaded.copy_from(host);
+    loaded_parameters.emplace(parameter.first, std::move(loaded));
+  }
+  for (auto& parameter : parameters_) {
+    parameter.second.copy_from(loaded_parameters.at(parameter.first));
+  }
+  optimizers_ = std::move(loaded_optimizers);
+  iteration_ = state.iteration;
 }
 
 const Blob& Solver::parameter(std::string_view name) const {
