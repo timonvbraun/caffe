@@ -12,6 +12,11 @@ set_target_properties(caffe_cuda_probe PROPERTIES
   CUDA_SEPARABLE_COMPILATION OFF)
 
 enable_testing()
+add_executable(blob_test tests/blob_test.cpp)
+target_compile_features(blob_test PRIVATE cxx_std_17)
+target_include_directories(blob_test PRIVATE include)
+add_test(NAME blob COMMAND blob_test)
+
 add_executable(numeric_check_test tests/numeric_check_test.cpp)
 target_compile_features(numeric_check_test PRIVATE cxx_std_17)
 target_include_directories(numeric_check_test PRIVATE include)
