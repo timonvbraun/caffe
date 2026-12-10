@@ -358,6 +358,93 @@ Blob GeluLayer::backward(const ExecutionContext& context, const Blob& input,
   return input_gradient;
 }
 
+Blob CrossEntropyLossLayer::forward(const ExecutionContext& context,
+                                    const Blob& logits,
+                                    const Blob& targets) const {
+  if (logits.dtype() != DType::kFloat32 || targets.dtype() != DType::kInt64) {
+    throw std::invalid_argument(
+        "CrossEntropyLoss v1 requires FP32 logits and I64 targets");
+  }
+  if (logits.shape().empty() || logits.shape().back() <= 0) {
+    throw std::invalid_argument(
+        "CrossEntropyLoss logits must have a nonempty class dimension");
+  }
+  std::vector<std::int64_t> expected_targets = logits.shape();
+  expected_targets.pop_back();
+  if (targets.shape() != expected_targets || targets.element_count() == 0) {
+    throw std::invalid_argument(
+        "CrossEntropyLoss targets must match the logits row shape");
+  }
+  if (!logits.is_contiguous() || !targets.is_contiguous()) {
+    throw std::invalid_argument("CrossEntropyLoss inputs must be contiguous");
+  }
+  if (logits.device() != context.device() ||
+      targets.device() != context.device()) {
+    throw std::invalid_argument(
+        "CrossEntropyLoss inputs must be on the execution device");
+  }
+
+  Blob loss = Blob::allocate(context.backend(), context.device(),
+                             DType::kFloat32, {});
+  const KernelRequest request{"CrossEntropyLoss",
+                              1,
+                              DType::kFloat32,
+                              {logits.shape(), targets.shape()},
+                              {{}},
+                              context.device(),
+                              ExecutionMode::kInference,
+                              true};
+  context.execute(request, {&logits, &targets}, {&loss});
+  return loss;
+}
+
+Blob CrossEntropyLossLayer::backward(const ExecutionContext& context,
+                                     const Blob& logits, const Blob& targets,
+                                     const Blob& loss_gradient) const {
+  if (logits.dtype() != DType::kFloat32 || targets.dtype() != DType::kInt64 ||
+      loss_gradient.dtype() != DType::kFloat32) {
+    throw std::invalid_argument(
+        "CrossEntropyLoss backward v1 requires FP32 logits and gradient and I64 targets");
+  }
+  if (logits.shape().empty() || logits.shape().back() <= 0) {
+    throw std::invalid_argument(
+        "CrossEntropyLoss backward logits must have a nonempty class dimension");
+  }
+  std::vector<std::int64_t> expected_targets = logits.shape();
+  expected_targets.pop_back();
+  if (targets.shape() != expected_targets || targets.element_count() == 0 ||
+      !loss_gradient.shape().empty()) {
+    throw std::invalid_argument(
+        "CrossEntropyLoss backward requires matching targets and a scalar gradient");
+  }
+  if (!logits.is_contiguous() || !targets.is_contiguous() ||
+      !loss_gradient.is_contiguous()) {
+    throw std::invalid_argument(
+        "CrossEntropyLoss backward inputs must be contiguous");
+  }
+  if (logits.device() != context.device() ||
+      targets.device() != context.device() ||
+      loss_gradient.device() != context.device()) {
+    throw std::invalid_argument(
+        "CrossEntropyLoss backward inputs must be on the execution device");
+  }
+
+  Blob logits_gradient = Blob::allocate(
+      context.backend(), context.device(), DType::kFloat32, logits.shape());
+  const KernelRequest request{"CrossEntropyLossBackward",
+                              1,
+                              DType::kFloat32,
+                              {logits.shape(), targets.shape(),
+                               loss_gradient.shape()},
+                              {logits.shape()},
+                              context.device(),
+                              ExecutionMode::kTraining,
+                              true};
+  context.execute(request, {&logits, &targets, &loss_gradient},
+                  {&logits_gradient});
+  return logits_gradient;
+}
+
 Blob MeanSquaredErrorLayer::forward(const ExecutionContext& context,
                                     const Blob& prediction,
                                     const Blob& target) const {

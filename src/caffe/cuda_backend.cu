@@ -2,6 +2,7 @@
 
 #include <cuda_runtime.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -271,6 +272,62 @@ __global__ void gelu_backward_f32_kernel(const float* input,
         0.5F * (1.0F + erff(value * inverse_sqrt_two)) +
         value * expf(-0.5F * value * value) * inverse_sqrt_two_pi;
     input_gradient[index] = output_gradient[index] * derivative;
+  }
+}
+
+__global__ void cross_entropy_loss_f32_kernel(
+    const float* logits, const std::int64_t* targets, float* loss,
+    std::uint64_t rows, std::uint64_t classes) {
+  if (blockIdx.x == 0 && threadIdx.x == 0) {
+    float mean_loss = 0.0F;
+    for (std::uint64_t row = 0; row < rows; ++row) {
+      const float* row_logits = logits + row * classes;
+      float maximum = row_logits[0];
+      for (std::uint64_t column = 1; column < classes; ++column) {
+        maximum = fmaxf(maximum, row_logits[column]);
+      }
+      double exponential_sum = 0.0;
+      for (std::uint64_t column = 0; column < classes; ++column) {
+        exponential_sum +=
+            exp(static_cast<double>(row_logits[column] - maximum));
+      }
+      const float row_loss =
+          static_cast<float>(log(exponential_sum)) +
+          (maximum - row_logits[static_cast<std::uint64_t>(targets[row])]);
+      mean_loss +=
+          (row_loss - mean_loss) / static_cast<float>(row + 1);
+    }
+    loss[0] = mean_loss;
+  }
+}
+
+__global__ void cross_entropy_loss_backward_f32_kernel(
+    const float* logits, const std::int64_t* targets,
+    const float* loss_gradient, float* logits_gradient, std::uint64_t rows,
+    std::uint64_t classes) {
+  const std::uint64_t row =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (row < rows) {
+    const float* row_logits = logits + row * classes;
+    float maximum = row_logits[0];
+    for (std::uint64_t column = 1; column < classes; ++column) {
+      maximum = fmaxf(maximum, row_logits[column]);
+    }
+    double exponential_sum = 0.0;
+    for (std::uint64_t column = 0; column < classes; ++column) {
+      exponential_sum +=
+          exp(static_cast<double>(row_logits[column] - maximum));
+    }
+    const float scale = loss_gradient[0] / static_cast<float>(rows);
+    for (std::uint64_t column = 0; column < classes; ++column) {
+      const float probability =
+          static_cast<float>(
+              exp(static_cast<double>(row_logits[column] - maximum)) /
+              exponential_sum);
+      logits_gradient[row * classes + column] =
+          scale * (probability -
+                   (column == static_cast<std::uint64_t>(targets[row])));
+    }
   }
 }
 
@@ -876,6 +933,117 @@ class CudaGeluBackwardKernel final : public PreparedKernel {
   KernelRequest request_;
 };
 
+class CudaCrossEntropyLossKernel final : public PreparedKernel {
+ public:
+  explicit CudaCrossEntropyLossKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 2 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "CrossEntropyLoss v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], DType::kFloat32, request_.input_shapes[0]);
+    require_blob(*inputs[1], DType::kInt64, request_.input_shapes[1]);
+    require_blob(*outputs[0], DType::kFloat32, request_.output_shapes[0]);
+    if (storage_ranges_overlap(*inputs[0], *outputs[0]) ||
+        storage_ranges_overlap(*inputs[1], *outputs[0])) {
+      throw std::invalid_argument(
+          "CrossEntropyLoss v1 input and output storage overlap");
+    }
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    const std::uint64_t classes =
+        static_cast<std::uint64_t>(request_.input_shapes[0].back());
+    validate_embedding_indices(*inputs[1], request_.device,
+                               request_.input_shapes[0].back(),
+                               "CrossEntropyLoss v1");
+    cross_entropy_loss_f32_kernel<<<1, 1>>>(
+        static_cast<const float*>(inputs[0]->data(request_.device)),
+        static_cast<const std::int64_t*>(inputs[1]->data(request_.device)),
+        static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+        inputs[1]->element_count(), classes);
+    check_cuda(cudaGetLastError(), "CrossEntropyLoss v1 CUDA launch");
+  }
+
+ private:
+  void require_blob(const Blob& blob, DType dtype,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "CrossEntropyLoss v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
+class CudaCrossEntropyLossBackwardKernel final : public PreparedKernel {
+ public:
+  explicit CudaCrossEntropyLossBackwardKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 3 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || inputs[2] == nullptr ||
+        outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "CrossEntropyLossBackward v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], DType::kFloat32, request_.input_shapes[0]);
+    require_blob(*inputs[1], DType::kInt64, request_.input_shapes[1]);
+    require_blob(*inputs[2], DType::kFloat32, request_.input_shapes[2]);
+    require_blob(*outputs[0], DType::kFloat32, request_.output_shapes[0]);
+    for (const Blob* input : inputs) {
+      if (storage_ranges_overlap(*input, *outputs[0])) {
+        throw std::invalid_argument(
+            "CrossEntropyLossBackward v1 input and output storage overlap");
+      }
+    }
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    const std::uint64_t rows = inputs[1]->element_count();
+    const std::uint64_t classes =
+        static_cast<std::uint64_t>(request_.input_shapes[0].back());
+    validate_embedding_indices(*inputs[1], request_.device,
+                               request_.input_shapes[0].back(),
+                               "CrossEntropyLossBackward v1");
+    constexpr unsigned int threads = 256;
+    const std::uint64_t block_count = (rows + threads - 1) / threads;
+    if (block_count > std::numeric_limits<unsigned int>::max()) {
+      throw std::overflow_error(
+          "CrossEntropyLossBackward v1 CUDA launch exceeds grid limit");
+    }
+    cross_entropy_loss_backward_f32_kernel<<<
+        static_cast<unsigned int>(block_count), threads>>>(
+        static_cast<const float*>(inputs[0]->data(request_.device)),
+        static_cast<const std::int64_t*>(inputs[1]->data(request_.device)),
+        static_cast<const float*>(inputs[2]->data(request_.device)),
+        static_cast<float*>(outputs[0]->mutable_data(request_.device)), rows,
+        classes);
+    check_cuda(cudaGetLastError(),
+               "CrossEntropyLossBackward v1 CUDA launch");
+  }
+
+ private:
+  void require_blob(const Blob& blob, DType dtype,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "CrossEntropyLossBackward v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CudaMeanSquaredErrorKernel final : public PreparedKernel {
  public:
   explicit CudaMeanSquaredErrorKernel(KernelRequest request)
@@ -1214,6 +1382,35 @@ class CudaBackend final : public Backend {
         request.output_shapes[0] == request.input_shapes[0] &&
         request.attributes.empty()) {
       return std::make_unique<CudaGeluBackwardKernel>(request);
+    }
+    if (request.operation == "CrossEntropyLoss" &&
+        request.mode == ExecutionMode::kInference &&
+        request.input_shapes.size() == 2 && request.output_shapes.size() == 1 &&
+        !request.input_shapes[0].empty() &&
+        request.input_shapes[0].back() > 0 &&
+        request.output_shapes[0].empty() && request.attributes.empty()) {
+      std::vector<std::int64_t> expected_targets = request.input_shapes[0];
+      expected_targets.pop_back();
+      if (request.input_shapes[1] == expected_targets &&
+          std::find(expected_targets.begin(), expected_targets.end(), 0) ==
+              expected_targets.end()) {
+        return std::make_unique<CudaCrossEntropyLossKernel>(request);
+      }
+    }
+    if (request.operation == "CrossEntropyLossBackward" &&
+        request.mode == ExecutionMode::kTraining &&
+        request.input_shapes.size() == 3 && request.output_shapes.size() == 1 &&
+        !request.input_shapes[0].empty() &&
+        request.input_shapes[0].back() > 0 && request.input_shapes[2].empty() &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        request.attributes.empty()) {
+      std::vector<std::int64_t> expected_targets = request.input_shapes[0];
+      expected_targets.pop_back();
+      if (request.input_shapes[1] == expected_targets &&
+          std::find(expected_targets.begin(), expected_targets.end(), 0) ==
+              expected_targets.end()) {
+        return std::make_unique<CudaCrossEntropyLossBackwardKernel>(request);
+      }
     }
     if (request.mode == ExecutionMode::kInference &&
         request.operation == "MeanSquaredError" &&

@@ -74,6 +74,14 @@ class GeluLayer {
                 const Blob& output_gradient) const;
 };
 
+class CrossEntropyLossLayer {
+ public:
+  Blob forward(const ExecutionContext& context, const Blob& logits,
+               const Blob& targets) const;
+  Blob backward(const ExecutionContext& context, const Blob& logits,
+                const Blob& targets, const Blob& loss_gradient) const;
+};
+
 class MeanSquaredErrorLayer {
  public:
   Blob forward(const ExecutionContext& context, const Blob& prediction,
