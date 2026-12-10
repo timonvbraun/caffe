@@ -246,6 +246,34 @@ __global__ void layer_norm_backward_parameter_f32_kernel(
   }
 }
 
+__global__ void gelu_f32_kernel(const float* input, float* output,
+                                std::uint64_t count) {
+  const std::uint64_t index =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    constexpr float inverse_sqrt_two = 0.70710678118654752440F;
+    output[index] =
+        0.5F * input[index] * (1.0F + erff(input[index] * inverse_sqrt_two));
+  }
+}
+
+__global__ void gelu_backward_f32_kernel(const float* input,
+                                         const float* output_gradient,
+                                         float* input_gradient,
+                                         std::uint64_t count) {
+  const std::uint64_t index =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    constexpr float inverse_sqrt_two = 0.70710678118654752440F;
+    constexpr float inverse_sqrt_two_pi = 0.39894228040143267794F;
+    const float value = input[index];
+    const float derivative =
+        0.5F * (1.0F + erff(value * inverse_sqrt_two)) +
+        value * expf(-0.5F * value * value) * inverse_sqrt_two_pi;
+    input_gradient[index] = output_gradient[index] * derivative;
+  }
+}
+
 __global__ void mean_squared_error_f32_kernel(const float* prediction,
                                               const float* target,
                                               float* output,
@@ -750,6 +778,104 @@ class CudaLayerNormBackwardKernel final : public PreparedKernel {
   KernelRequest request_;
 };
 
+class CudaGeluKernel final : public PreparedKernel {
+ public:
+  explicit CudaGeluKernel(KernelRequest request) : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 1 || outputs.size() != 1 ||
+        inputs[0] == nullptr || outputs[0] == nullptr) {
+      throw std::invalid_argument("GELU v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], request_.input_shapes[0]);
+    require_blob(*outputs[0], request_.output_shapes[0]);
+    if (storage_ranges_overlap(*inputs[0], *outputs[0])) {
+      throw std::invalid_argument("GELU v1 input and output storage overlap");
+    }
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    const std::uint64_t count = inputs[0]->element_count();
+    if (count == 0) {
+      return;
+    }
+    constexpr unsigned int threads = 256;
+    const std::uint64_t block_count = (count + threads - 1) / threads;
+    if (block_count > std::numeric_limits<unsigned int>::max()) {
+      throw std::overflow_error("GELU v1 CUDA launch exceeds grid limit");
+    }
+    gelu_f32_kernel<<<static_cast<unsigned int>(block_count), threads>>>(
+        static_cast<const float*>(inputs[0]->data(request_.device)),
+        static_cast<float*>(outputs[0]->mutable_data(request_.device)), count);
+    check_cuda(cudaGetLastError(), "GELU v1 CUDA launch");
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument("GELU v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
+class CudaGeluBackwardKernel final : public PreparedKernel {
+ public:
+  explicit CudaGeluBackwardKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 2 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "GELUBackward v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], request_.input_shapes[0]);
+    require_blob(*inputs[1], request_.input_shapes[1]);
+    require_blob(*outputs[0], request_.output_shapes[0]);
+    if (storage_ranges_overlap(*inputs[0], *outputs[0]) ||
+        storage_ranges_overlap(*inputs[1], *outputs[0])) {
+      throw std::invalid_argument(
+          "GELUBackward v1 input and output storage overlap");
+    }
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    const std::uint64_t count = inputs[0]->element_count();
+    if (count == 0) {
+      return;
+    }
+    constexpr unsigned int threads = 256;
+    const std::uint64_t block_count = (count + threads - 1) / threads;
+    if (block_count > std::numeric_limits<unsigned int>::max()) {
+      throw std::overflow_error(
+          "GELUBackward v1 CUDA launch exceeds grid limit");
+    }
+    gelu_backward_f32_kernel<<<static_cast<unsigned int>(block_count), threads>>>(
+        static_cast<const float*>(inputs[0]->data(request_.device)),
+        static_cast<const float*>(inputs[1]->data(request_.device)),
+        static_cast<float*>(outputs[0]->mutable_data(request_.device)), count);
+    check_cuda(cudaGetLastError(), "GELUBackward v1 CUDA launch");
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "GELUBackward v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CudaMeanSquaredErrorKernel final : public PreparedKernel {
  public:
   explicit CudaMeanSquaredErrorKernel(KernelRequest request)
@@ -1073,6 +1199,21 @@ class CudaBackend final : public Backend {
         request.output_shapes[2] == request.input_shapes[1] &&
         valid_layer_norm_attributes(request)) {
       return std::make_unique<CudaLayerNormBackwardKernel>(request);
+    }
+    if (request.mode == ExecutionMode::kInference &&
+        request.operation == "GELU" && request.input_shapes.size() == 1 &&
+        request.output_shapes.size() == 1 &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        request.attributes.empty()) {
+      return std::make_unique<CudaGeluKernel>(request);
+    }
+    if (request.mode == ExecutionMode::kTraining &&
+        request.operation == "GELUBackward" &&
+        request.input_shapes.size() == 2 && request.output_shapes.size() == 1 &&
+        request.input_shapes[1] == request.input_shapes[0] &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        request.attributes.empty()) {
+      return std::make_unique<CudaGeluBackwardKernel>(request);
     }
     if (request.mode == ExecutionMode::kInference &&
         request.operation == "MeanSquaredError" &&

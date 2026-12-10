@@ -67,6 +67,13 @@ class LayerNormLayer {
   float epsilon_;
 };
 
+class GeluLayer {
+ public:
+  Blob forward(const ExecutionContext& context, const Blob& input) const;
+  Blob backward(const ExecutionContext& context, const Blob& input,
+                const Blob& output_gradient) const;
+};
+
 class MeanSquaredErrorLayer {
  public:
   Blob forward(const ExecutionContext& context, const Blob& prediction,

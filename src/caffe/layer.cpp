@@ -308,6 +308,56 @@ LayerNormGradients LayerNormLayer::backward(
   return gradients;
 }
 
+Blob GeluLayer::forward(const ExecutionContext& context, const Blob& input) const {
+  if (input.dtype() != DType::kFloat32 || !input.is_contiguous()) {
+    throw std::invalid_argument("GELU v1 requires a contiguous FP32 input");
+  }
+  if (input.device() != context.device()) {
+    throw std::invalid_argument("GELU input must be on the execution device");
+  }
+
+  Blob output = Blob::allocate(context.backend(), context.device(),
+                               DType::kFloat32, input.shape());
+  const KernelRequest request{"GELU", 1, DType::kFloat32, {input.shape()},
+                              {input.shape()}, context.device(),
+                              ExecutionMode::kInference, true};
+  context.execute(request, {&input}, {&output});
+  return output;
+}
+
+Blob GeluLayer::backward(const ExecutionContext& context, const Blob& input,
+                         const Blob& output_gradient) const {
+  if (input.dtype() != DType::kFloat32 ||
+      output_gradient.dtype() != DType::kFloat32) {
+    throw std::invalid_argument("GELU backward v1 requires FP32 inputs");
+  }
+  if (output_gradient.shape() != input.shape()) {
+    throw std::invalid_argument(
+        "GELU backward input and gradient shapes are incompatible");
+  }
+  if (!input.is_contiguous() || !output_gradient.is_contiguous()) {
+    throw std::invalid_argument("GELU backward inputs must be contiguous");
+  }
+  if (input.device() != context.device() ||
+      output_gradient.device() != context.device()) {
+    throw std::invalid_argument(
+        "GELU backward inputs must be on the execution device");
+  }
+
+  Blob input_gradient = Blob::allocate(context.backend(), context.device(),
+                                       DType::kFloat32, input.shape());
+  const KernelRequest request{"GELUBackward",
+                              1,
+                              DType::kFloat32,
+                              {input.shape(), output_gradient.shape()},
+                              {input.shape()},
+                              context.device(),
+                              ExecutionMode::kTraining,
+                              true};
+  context.execute(request, {&input, &output_gradient}, {&input_gradient});
+  return input_gradient;
+}
+
 Blob MeanSquaredErrorLayer::forward(const ExecutionContext& context,
                                     const Blob& prediction,
                                     const Blob& target) const {

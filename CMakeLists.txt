@@ -96,6 +96,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(layer_norm_test PRIVATE caffe)
   add_test(NAME layer_norm_cpu COMMAND layer_norm_test)
 
+  add_executable(gelu_layer_test tests/gelu_layer_test.cpp)
+  target_compile_features(gelu_layer_test PRIVATE cxx_std_17)
+  target_link_libraries(gelu_layer_test PRIVATE caffe)
+  add_test(NAME gelu_layer_cpu COMMAND gelu_layer_test)
+
   add_executable(mean_squared_error_layer_test
     tests/mean_squared_error_layer_test.cpp)
   target_compile_features(mean_squared_error_layer_test PRIVATE cxx_std_17)
@@ -186,6 +191,8 @@ if(CAFFE_BUILD_TESTS)
     add_test(NAME embedding_layer_cuda COMMAND embedding_layer_test --cuda)
 
     add_test(NAME layer_norm_cuda COMMAND layer_norm_test --cuda)
+
+    add_test(NAME gelu_layer_cuda COMMAND gelu_layer_test --cuda)
 
     add_test(NAME net_backward_cuda COMMAND net_backward_test --cuda)
 

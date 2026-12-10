@@ -502,6 +502,94 @@ class CpuLayerNormBackwardKernel final : public PreparedKernel {
   KernelRequest request_;
 };
 
+class CpuGeluKernel final : public PreparedKernel {
+ public:
+  explicit CpuGeluKernel(KernelRequest request) : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 1 || outputs.size() != 1 ||
+        inputs[0] == nullptr || outputs[0] == nullptr) {
+      throw std::invalid_argument("GELU v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], request_.input_shapes[0]);
+    require_blob(*outputs[0], request_.output_shapes[0]);
+    if (storage_ranges_overlap(*inputs[0], *outputs[0])) {
+      throw std::invalid_argument("GELU v1 input and output storage overlap");
+    }
+    constexpr float inverse_sqrt_two = 0.70710678118654752440F;
+    const auto* input = static_cast<const float*>(inputs[0]->cpu_data());
+    auto* output = static_cast<float*>(outputs[0]->mutable_cpu_data());
+    for (std::uint64_t index = 0; index < inputs[0]->element_count(); ++index) {
+      output[index] = 0.5F * input[index] *
+                      (1.0F + std::erf(input[index] * inverse_sqrt_two));
+    }
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument("GELU v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
+class CpuGeluBackwardKernel final : public PreparedKernel {
+ public:
+  explicit CpuGeluBackwardKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 2 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "GELUBackward v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], request_.input_shapes[0]);
+    require_blob(*inputs[1], request_.input_shapes[1]);
+    require_blob(*outputs[0], request_.output_shapes[0]);
+    if (storage_ranges_overlap(*inputs[0], *outputs[0]) ||
+        storage_ranges_overlap(*inputs[1], *outputs[0])) {
+      throw std::invalid_argument(
+          "GELUBackward v1 input and output storage overlap");
+    }
+    constexpr float inverse_sqrt_two = 0.70710678118654752440F;
+    constexpr float inverse_sqrt_two_pi = 0.39894228040143267794F;
+    const auto* input = static_cast<const float*>(inputs[0]->cpu_data());
+    const auto* output_gradient =
+        static_cast<const float*>(inputs[1]->cpu_data());
+    auto* input_gradient = static_cast<float*>(outputs[0]->mutable_cpu_data());
+    for (std::uint64_t index = 0; index < inputs[0]->element_count(); ++index) {
+      const float value = input[index];
+      const float derivative =
+          0.5F * (1.0F + std::erf(value * inverse_sqrt_two)) +
+          value * std::exp(-0.5F * value * value) * inverse_sqrt_two_pi;
+      input_gradient[index] = output_gradient[index] * derivative;
+    }
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "GELUBackward v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CpuMeanSquaredErrorKernel final : public PreparedKernel {
  public:
   explicit CpuMeanSquaredErrorKernel(KernelRequest request)
@@ -801,6 +889,21 @@ class CpuBackend final : public Backend {
         request.output_shapes[2] == request.input_shapes[1] &&
         valid_layer_norm_attributes(request)) {
       return std::make_unique<CpuLayerNormBackwardKernel>(request);
+    }
+    if (request.mode == ExecutionMode::kInference &&
+        request.operation == "GELU" && request.input_shapes.size() == 1 &&
+        request.output_shapes.size() == 1 &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        request.attributes.empty()) {
+      return std::make_unique<CpuGeluKernel>(request);
+    }
+    if (request.mode == ExecutionMode::kTraining &&
+        request.operation == "GELUBackward" &&
+        request.input_shapes.size() == 2 && request.output_shapes.size() == 1 &&
+        request.input_shapes[1] == request.input_shapes[0] &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        request.attributes.empty()) {
+      return std::make_unique<CpuGeluBackwardKernel>(request);
     }
     if (request.mode == ExecutionMode::kInference &&
         request.operation == "MeanSquaredError" &&
