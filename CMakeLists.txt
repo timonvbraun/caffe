@@ -11,6 +11,7 @@ set(CAFFE_CUDA_ARCHITECTURES "86" CACHE STRING
 
 add_library(caffe STATIC
   src/caffe/backend.cpp
+  src/caffe/blob.cpp
   src/caffe/numeric_check.cpp)
 add_library(Caffe::caffe ALIAS caffe)
 target_compile_features(caffe PUBLIC cxx_std_17)

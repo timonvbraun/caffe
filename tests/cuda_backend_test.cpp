@@ -42,6 +42,19 @@ int main() {
   }
   cuda.copy(nullptr, gpu, nullptr, cpu, 0);
 
+  auto blob_backend = std::shared_ptr<caffe::Backend>(caffe::make_cuda_backend());
+  caffe::Blob device_blob = caffe::Blob::allocate(
+      blob_backend, gpu, caffe::DType::kUInt8,
+      {static_cast<std::int64_t>(source.size())});
+  blob_backend->copy(device_blob.mutable_data(gpu), gpu, source.data(), cpu,
+                     source.size());
+  std::array<std::uint8_t, 4> blob_destination = {};
+  blob_backend->copy(blob_destination.data(), cpu, device_blob.data(gpu), gpu,
+                     blob_destination.size());
+  if (blob_destination != source) {
+    return EXIT_FAILURE;
+  }
+
   try {
     const caffe::Device invalid_gpu{caffe::DeviceType::kCuda, -1};
     cuda.copy(nullptr, invalid_gpu, nullptr, cpu, 0);

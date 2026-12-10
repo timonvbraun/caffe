@@ -1,4 +1,5 @@
 #include "caffe/blob.hpp"
+#include "caffe/backend.hpp"
 
 #include <cstdlib>
 #include <limits>
@@ -7,6 +8,34 @@
 #include <vector>
 
 int main() {
+  std::weak_ptr<caffe::Backend> retained_backend;
+  {
+    auto backend = std::shared_ptr<caffe::Backend>(caffe::make_cpu_backend());
+    retained_backend = backend;
+    caffe::Blob backend_blob = caffe::Blob::allocate(
+        backend, {caffe::DeviceType::kCpu, 0}, caffe::DType::kUInt8, {4});
+    backend.reset();
+    if (retained_backend.expired() ||
+        backend_blob.device() != caffe::Device{caffe::DeviceType::kCpu, 0}) {
+      return EXIT_FAILURE;
+    }
+    auto* data = static_cast<std::uint8_t*>(
+        backend_blob.mutable_data({caffe::DeviceType::kCpu, 0}));
+    data[0] = 19;
+    if (*static_cast<const std::uint8_t*>(
+            backend_blob.data({caffe::DeviceType::kCpu, 0})) != 19) {
+      return EXIT_FAILURE;
+    }
+    try {
+      (void)backend_blob.data({caffe::DeviceType::kCuda, 0});
+      return EXIT_FAILURE;
+    } catch (const std::invalid_argument&) {
+    }
+  }
+  if (!retained_backend.expired()) {
+    return EXIT_FAILURE;
+  }
+
   const caffe::Blob cpu_blob = caffe::Blob::allocate_cpu(
       caffe::DType::kFloat32, {2});
   if (cpu_blob.device().type != caffe::DeviceType::kCpu ||

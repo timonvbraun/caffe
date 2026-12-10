@@ -10,6 +10,8 @@
 
 namespace caffe {
 
+class Backend;
+
 enum class DType {
   kFloat16,
   kBFloat16,
@@ -98,36 +100,14 @@ class Blob {
     }
   }
 
-  static Blob allocate_cpu(DType dtype, std::vector<std::int64_t> shape) {
-    Blob result(dtype, std::move(shape));
-    if (result.byte_size_ > std::numeric_limits<std::size_t>::max()) {
-      throw std::overflow_error("Blob byte size exceeds CPU address space");
-    }
-    result.cpu_storage_ =
-        std::make_shared<CpuStorage>(static_cast<std::size_t>(result.byte_size_));
-    result.device_ = {DeviceType::kCpu, 0};
-    return result;
-  }
+  static Blob allocate(std::shared_ptr<Backend> backend, Device device,
+                       DType dtype, std::vector<std::int64_t> shape);
+  static Blob allocate_cpu(DType dtype, std::vector<std::int64_t> shape);
 
-  void* mutable_cpu_data() {
-    if (!cpu_storage_) {
-      throw std::logic_error("Blob has no CPU storage");
-    }
-    if (byte_size_ == 0) {
-      return nullptr;
-    }
-    return cpu_storage_->bytes.data() + storage_byte_offset();
-  }
-
-  const void* cpu_data() const {
-    if (!cpu_storage_) {
-      throw std::logic_error("Blob has no CPU storage");
-    }
-    if (byte_size_ == 0) {
-      return nullptr;
-    }
-    return cpu_storage_->bytes.data() + storage_byte_offset();
-  }
+  void* mutable_data(Device device);
+  const void* data(Device device) const;
+  void* mutable_cpu_data();
+  const void* cpu_data() const;
 
   DType dtype() const { return dtype_; }
   const std::vector<std::int64_t>& shape() const { return shape_; }
@@ -174,7 +154,7 @@ class Blob {
     Blob result(dtype_, shape);
     result.strides_ = strides_;
     result.storage_offset_ = storage_offset_ + relative_offset;
-    result.cpu_storage_ = cpu_storage_;
+    result.storage_ = storage_;
     result.device_ = device_;
     return result;
   }
@@ -194,11 +174,7 @@ class Blob {
   }
 
  private:
-  struct CpuStorage {
-    explicit CpuStorage(std::size_t byte_size) : bytes(byte_size) {}
-
-    std::vector<std::uint8_t> bytes;
-  };
+  struct Storage;
 
   std::size_t storage_byte_offset() const {
     return static_cast<std::size_t>(storage_offset_ * dtype_size(dtype_));
@@ -211,7 +187,7 @@ class Blob {
   std::uint64_t byte_size_;
   std::uint64_t storage_offset_ = 0;
   Device device_;
-  std::shared_ptr<CpuStorage> cpu_storage_;
+  std::shared_ptr<Storage> storage_;
 };
 
 }  // namespace caffe
