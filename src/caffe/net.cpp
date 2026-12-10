@@ -102,6 +102,29 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
 std::map<std::string, Blob> Net::forward(
     const ExecutionContext& context,
     const std::map<std::string, Blob>& inputs) const {
+  const std::map<std::string, Blob> blobs = execute(context, inputs);
+  std::map<std::string, Blob> outputs;
+  for (const std::string& name : definition_.outputs) {
+    outputs.emplace(name, blobs.at(name));
+  }
+  return outputs;
+}
+
+std::map<std::string, Blob> Net::inspect(
+    const ExecutionContext& context,
+    const std::map<std::string, Blob>& inputs,
+    const std::vector<std::string>& blob_names) const {
+  const std::map<std::string, Blob> blobs = execute(context, inputs);
+  std::map<std::string, Blob> inspected;
+  for (const std::string& name : blob_names) {
+    inspected.emplace(name, blobs.at(name));
+  }
+  return inspected;
+}
+
+std::map<std::string, Blob> Net::execute(
+    const ExecutionContext& context,
+    const std::map<std::string, Blob>& inputs) const {
   if (inputs.size() != definition_.inputs.size()) {
     throw std::invalid_argument("Net inputs do not match its definition");
   }
@@ -131,12 +154,7 @@ std::map<std::string, Blob> Net::forward(
     }();
     blobs.insert_or_assign(layer.top[0], std::move(output));
   }
-
-  std::map<std::string, Blob> outputs;
-  for (const std::string& name : definition_.outputs) {
-    outputs.emplace(name, blobs.at(name));
-  }
-  return outputs;
+  return blobs;
 }
 
 }  // namespace caffe

@@ -31,7 +31,16 @@ class Net {
       const ExecutionContext& context,
       const std::map<std::string, Blob>& inputs) const;
 
+  std::map<std::string, Blob> inspect(
+      const ExecutionContext& context,
+      const std::map<std::string, Blob>& inputs,
+      const std::vector<std::string>& blob_names) const;
+
  private:
+  std::map<std::string, Blob> execute(
+      const ExecutionContext& context,
+      const std::map<std::string, Blob>& inputs) const;
+
   NetDefinition definition_;
 };
 

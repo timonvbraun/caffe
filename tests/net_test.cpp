@@ -101,6 +101,19 @@ int main() {
     }
   }
 
+  const std::map<std::string, caffe::Blob> inspected = out_of_order_net.inspect(
+      context, {{"left", left}, {"right", right}}, {"sum"});
+  if (inspected.size() != 1 || inspected.count("sum") != 1) {
+    return EXIT_FAILURE;
+  }
+  const auto* intermediate =
+      static_cast<const float*>(inspected.at("sum").cpu_data());
+  for (int index = 0; index < 3; ++index) {
+    if (intermediate[index] != expected[index]) {
+      return EXIT_FAILURE;
+    }
+  }
+
   try {
     (void)caffe::Net({"invalid", {"left"},
                       {{"sum", "Add", {"left", "missing"}, {"total"}}},
