@@ -32,12 +32,23 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
                                   layer.name);
     }
     if (layer.type != "Add" && layer.type != "Linear" &&
-        layer.type != "Embedding" && layer.type != "MeanSquaredError" &&
-        layer.type != "GELU") {
+        layer.type != "Embedding" && layer.type != "LayerNorm" &&
+        layer.type != "MeanSquaredError" && layer.type != "GELU") {
       throw std::invalid_argument("Net does not support layer type: " +
                                   layer.type);
     }
-    const std::size_t required_inputs = layer.type == "GELU" ? 1 : 2;
+    const std::size_t required_inputs =
+        layer.type == "GELU" ? 1 : (layer.type == "LayerNorm" ? 3 : 2);
+    if (layer.type == "LayerNorm") {
+      if (layer.attrs.size() != 1 || layer.attrs.count("epsilon") == 0) {
+        throw std::invalid_argument(
+            "LayerNorm requires exactly one epsilon attribute");
+      }
+      (void)LayerNormLayer(layer.attrs.at("epsilon"));
+    } else if (!layer.attrs.empty()) {
+      throw std::invalid_argument("Net layer type does not accept attributes: " +
+                                  layer.type);
+    }
     if (layer.bottom.size() != required_inputs) {
       throw std::invalid_argument("Net layer has the wrong number of inputs: " +
                                   layer.name);
@@ -174,6 +185,16 @@ std::map<std::string, Blob> Net::backward(
                      blobs.at(layer->bottom[1]), output_gradient->second));
       continue;
     }
+    if (layer->type == "LayerNorm") {
+      LayerNormGradients input_gradients =
+          LayerNormLayer(layer->attrs.at("epsilon"))
+              .backward(context, blobs.at(layer->bottom[0]),
+                        blobs.at(layer->bottom[1]), output_gradient->second);
+      accumulate(layer->bottom[0], std::move(input_gradients.input));
+      accumulate(layer->bottom[1], std::move(input_gradients.scale));
+      accumulate(layer->bottom[2], std::move(input_gradients.bias));
+      continue;
+    }
 
     std::pair<Blob, Blob> input_gradients = [&]() {
       if (layer->type == "Add") {
@@ -272,6 +293,11 @@ std::map<std::string, Blob> Net::execute(
       }
       if (layer.type == "GELU") {
         return GeluLayer().forward(context, blobs.at(layer.bottom[0]));
+      }
+      if (layer.type == "LayerNorm") {
+        return LayerNormLayer(layer.attrs.at("epsilon"))
+            .forward(context, blobs.at(layer.bottom[0]),
+                     blobs.at(layer.bottom[1]), blobs.at(layer.bottom[2]));
       }
       if (layer.type == "MeanSquaredError") {
         return MeanSquaredErrorLayer().forward(

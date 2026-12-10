@@ -16,6 +16,7 @@ struct LayerDefinition {
   std::string type;
   std::vector<std::string> bottom;
   std::vector<std::string> top;
+  std::map<std::string, float> attrs;
 };
 
 struct NetDefinition {

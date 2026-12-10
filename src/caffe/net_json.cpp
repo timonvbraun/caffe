@@ -2,6 +2,7 @@
 
 #include <charconv>
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <map>
@@ -414,6 +415,21 @@ std::int64_t require_integer(const JsonValue& value,
   return result;
 }
 
+float require_float(const JsonValue& value, std::string_view context) {
+  if (value.kind != JsonKind::kNumber) {
+    json_error(std::string(context) + " must be a number");
+  }
+  float result = 0.0F;
+  const auto parsed = std::from_chars(
+      value.text.data(), value.text.data() + value.text.size(), result);
+  if (parsed.ec != std::errc{} ||
+      parsed.ptr != value.text.data() + value.text.size() ||
+      !std::isfinite(result)) {
+    json_error(std::string(context) + " is outside finite float range");
+  }
+  return result;
+}
+
 const JsonValue& require_member(const std::map<std::string, JsonValue>& object,
                                 std::string_view name,
                                 std::string_view context) {
@@ -520,11 +536,6 @@ Net Net::from_json(std::string_view json) {
     const auto& layer = require_object(layer_value, "layer");
     require_exact_members(layer, {"name", "type", "bottom", "top", "attrs"},
                           "layer");
-    const auto& attrs =
-        require_object(require_member(layer, "attrs", "layer"), "layer attrs");
-    if (!attrs.empty()) {
-      json_error("schema-v1 layers do not accept attributes");
-    }
     LayerDefinition parsed_layer;
     parsed_layer.name =
         require_string(require_member(layer, "name", "layer"), "layer name");
@@ -532,11 +543,24 @@ Net Net::from_json(std::string_view json) {
         require_string(require_member(layer, "type", "layer"), "layer type");
     if (parsed_layer.type != "Add" && parsed_layer.type != "Linear" &&
         parsed_layer.type != "Embedding" &&
+        parsed_layer.type != "LayerNorm" &&
         parsed_layer.type != "MeanSquaredError" &&
         parsed_layer.type != "GELU") {
       json_error(
           "schema-v1 JSON currently supports only Add, Linear, Embedding, "
-          "GELU, and MeanSquaredError layers");
+          "LayerNorm, GELU, and MeanSquaredError layers");
+    }
+    const auto& attrs =
+        require_object(require_member(layer, "attrs", "layer"), "layer attrs");
+    if (parsed_layer.type == "LayerNorm") {
+      require_exact_members(attrs, {"epsilon"}, "LayerNorm attrs");
+      parsed_layer.attrs.emplace(
+          "epsilon",
+          require_float(require_member(attrs, "epsilon", "LayerNorm attrs"),
+                        "LayerNorm epsilon"));
+    } else if (!attrs.empty()) {
+      json_error("schema-v1 layer type does not accept attributes: " +
+                 parsed_layer.type);
     }
     parsed_layer.bottom = parse_string_array(
         require_member(layer, "bottom", "layer"), "layer bottom");
