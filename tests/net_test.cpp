@@ -121,6 +121,18 @@ int main() {
   } catch (const std::invalid_argument&) {
   }
 
+  caffe::Blob mismatched =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, {2});
+  try {
+    (void)out_of_order_net.inspect(
+        context, {{"left", left}, {"right", mismatched}}, {"missing"});
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument& error) {
+    if (std::string(error.what()) != "Net cannot inspect unknown blob: missing") {
+      return EXIT_FAILURE;
+    }
+  }
+
   try {
     (void)out_of_order_net.inspect(
         context, {{"left", left}, {"right", right}}, {"sum", "sum"});

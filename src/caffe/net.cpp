@@ -121,14 +121,20 @@ std::map<std::string, Blob> Net::inspect(
   if (unique_names.size() != blob_names.size()) {
     throw std::invalid_argument("Net inspection blob names must be unique");
   }
+  std::set<std::string> known_names(definition_.inputs.begin(),
+                                    definition_.inputs.end());
+  for (const LayerDefinition& layer : definition_.layers) {
+    known_names.insert(layer.top.begin(), layer.top.end());
+  }
+  for (const std::string& name : blob_names) {
+    if (known_names.count(name) == 0) {
+      throw std::invalid_argument("Net cannot inspect unknown blob: " + name);
+    }
+  }
   const std::map<std::string, Blob> blobs = execute(context, inputs);
   std::map<std::string, Blob> inspected;
   for (const std::string& name : blob_names) {
-    const auto blob = blobs.find(name);
-    if (blob == blobs.end()) {
-      throw std::invalid_argument("Net cannot inspect unknown blob: " + name);
-    }
-    inspected.emplace(name, blob->second);
+    inspected.emplace(name, blobs.at(name));
   }
   return inspected;
 }
