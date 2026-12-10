@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -355,6 +356,68 @@ Blob GeluLayer::backward(const ExecutionContext& context, const Blob& input,
                               ExecutionMode::kTraining,
                               true};
   context.execute(request, {&input, &output_gradient}, {&input_gradient});
+  return input_gradient;
+}
+
+SplitHeadsLayer::SplitHeadsLayer(std::int64_t heads) : heads_(heads) {
+  if (heads_ <= 0) {
+    throw std::invalid_argument("SplitHeads head count must be positive");
+  }
+}
+
+Blob SplitHeadsLayer::forward(const ExecutionContext& context,
+                              const Blob& input) const {
+  if (input.dtype() != DType::kFloat32) {
+    throw std::invalid_argument("SplitHeads v1 requires an FP32 input");
+  }
+  if (input.shape().size() != 3 || input.shape()[2] == 0 ||
+      input.shape()[2] % heads_ != 0) {
+    throw std::invalid_argument(
+        "SplitHeads input must be [batch, sequence, width] with divisible width");
+  }
+  if (!input.is_contiguous() || input.device() != context.device()) {
+    throw std::invalid_argument(
+        "SplitHeads input must be contiguous and on the execution device");
+  }
+  const std::vector<std::int64_t> output_shape{
+      input.shape()[0], heads_, input.shape()[1], input.shape()[2] / heads_};
+  Blob output = Blob::allocate(context.backend(), context.device(),
+                               DType::kFloat32, output_shape);
+  const KernelRequest request{"SplitHeads", 1, DType::kFloat32,
+                              {input.shape()}, {output_shape}, context.device(),
+                              ExecutionMode::kInference, true,
+                              {{"heads", static_cast<double>(heads_)}}};
+  context.execute(request, {&input}, {&output});
+  return output;
+}
+
+Blob SplitHeadsLayer::backward(const ExecutionContext& context,
+                               const Blob& output_gradient) const {
+  if (output_gradient.dtype() != DType::kFloat32 ||
+      output_gradient.shape().size() != 4 ||
+      output_gradient.shape()[1] != heads_) {
+    throw std::invalid_argument(
+        "SplitHeads backward gradient has an incompatible dtype or shape");
+  }
+  if (!output_gradient.is_contiguous() ||
+      output_gradient.device() != context.device()) {
+    throw std::invalid_argument(
+        "SplitHeads backward gradient must be contiguous and on the execution device");
+  }
+  if (output_gradient.shape()[3] >
+      std::numeric_limits<std::int64_t>::max() / heads_) {
+    throw std::overflow_error("SplitHeads backward width overflows int64");
+  }
+  const std::vector<std::int64_t> input_shape{
+      output_gradient.shape()[0], output_gradient.shape()[2],
+      output_gradient.shape()[1] * output_gradient.shape()[3]};
+  Blob input_gradient = Blob::allocate(context.backend(), context.device(),
+                                       DType::kFloat32, input_shape);
+  const KernelRequest request{"SplitHeadsBackward", 1, DType::kFloat32,
+                              {output_gradient.shape()}, {input_shape},
+                              context.device(), ExecutionMode::kTraining, true,
+                              {{"heads", static_cast<double>(heads_)}}};
+  context.execute(request, {&output_gradient}, {&input_gradient});
   return input_gradient;
 }
 

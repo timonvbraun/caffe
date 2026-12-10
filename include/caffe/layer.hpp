@@ -74,6 +74,18 @@ class GeluLayer {
                 const Blob& output_gradient) const;
 };
 
+class SplitHeadsLayer {
+ public:
+  explicit SplitHeadsLayer(std::int64_t heads);
+
+  Blob forward(const ExecutionContext& context, const Blob& input) const;
+  Blob backward(const ExecutionContext& context,
+                const Blob& output_gradient) const;
+
+ private:
+  std::int64_t heads_;
+};
+
 struct CausalSelfAttentionGradients {
   Blob query;
   Blob key;

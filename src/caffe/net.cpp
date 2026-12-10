@@ -1,5 +1,7 @@
 #include "caffe/net.hpp"
 
+#include <cmath>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -34,13 +36,13 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
     if (layer.type != "Add" && layer.type != "Linear" &&
         layer.type != "Embedding" && layer.type != "LayerNorm" &&
         layer.type != "CausalSelfAttention" &&
-        layer.type != "CrossEntropyLoss" &&
+        layer.type != "CrossEntropyLoss" && layer.type != "SplitHeads" &&
         layer.type != "MeanSquaredError" && layer.type != "GELU") {
       throw std::invalid_argument("Net does not support layer type: " +
                                   layer.type);
     }
     const std::size_t required_inputs =
-        layer.type == "GELU"
+        (layer.type == "GELU" || layer.type == "SplitHeads")
             ? 1
             : ((layer.type == "LayerNorm" ||
                 layer.type == "CausalSelfAttention")
@@ -52,6 +54,17 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
             "LayerNorm requires exactly one epsilon attribute");
       }
       (void)LayerNormLayer(layer.attrs.at("epsilon"));
+    } else if (layer.type == "SplitHeads") {
+      if (layer.attrs.size() != 1 || layer.attrs.count("heads") == 0 ||
+          !std::isfinite(layer.attrs.at("heads")) ||
+          layer.attrs.at("heads") >=
+              static_cast<float>(std::numeric_limits<std::int64_t>::max()) ||
+          std::floor(layer.attrs.at("heads")) != layer.attrs.at("heads")) {
+        throw std::invalid_argument(
+            "SplitHeads requires exactly one integral heads attribute");
+      }
+      (void)SplitHeadsLayer(
+          static_cast<std::int64_t>(layer.attrs.at("heads")));
     } else if (!layer.attrs.empty()) {
       throw std::invalid_argument("Net layer type does not accept attributes: " +
                                   layer.type);
@@ -183,6 +196,13 @@ std::map<std::string, Blob> Net::backward(
       accumulate(layer->bottom[0],
                  GeluLayer().backward(context, blobs.at(layer->bottom[0]),
                                       output_gradient->second));
+      continue;
+    }
+    if (layer->type == "SplitHeads") {
+      accumulate(layer->bottom[0],
+                 SplitHeadsLayer(static_cast<std::int64_t>(
+                                     layer->attrs.at("heads")))
+                     .backward(context, output_gradient->second));
       continue;
     }
     if (layer->type == "Embedding") {
@@ -317,6 +337,11 @@ std::map<std::string, Blob> Net::execute(
       }
       if (layer.type == "GELU") {
         return GeluLayer().forward(context, blobs.at(layer.bottom[0]));
+      }
+      if (layer.type == "SplitHeads") {
+        return SplitHeadsLayer(
+                   static_cast<std::int64_t>(layer.attrs.at("heads")))
+            .forward(context, blobs.at(layer.bottom[0]));
       }
       if (layer.type == "LayerNorm") {
         return LayerNormLayer(layer.attrs.at("epsilon"))

@@ -415,6 +415,28 @@ std::int64_t require_integer(const JsonValue& value,
   return result;
 }
 
+float require_exact_float_integer(const JsonValue& value,
+                                  std::string_view context) {
+  const std::int64_t result = require_integer(value, context);
+  const std::uint64_t magnitude =
+      result < 0 ? static_cast<std::uint64_t>(-(result + 1)) + 1U
+                 : static_cast<std::uint64_t>(result);
+  std::uint64_t remaining = magnitude;
+  unsigned int significant_bits = 0;
+  while (remaining != 0) {
+    ++significant_bits;
+    remaining >>= 1U;
+  }
+  const unsigned int discarded_bits =
+      significant_bits > 24U ? significant_bits - 24U : 0U;
+  if (discarded_bits != 0U &&
+      (magnitude & ((UINT64_C(1) << discarded_bits) - 1U)) != 0U) {
+    json_error(std::string(context) +
+               " cannot be represented exactly as a layer attribute");
+  }
+  return static_cast<float>(result);
+}
+
 float require_float(const JsonValue& value, std::string_view context) {
   if (value.kind != JsonKind::kNumber) {
     json_error(std::string(context) + " must be a number");
@@ -543,15 +565,15 @@ Net Net::from_json(std::string_view json) {
         require_string(require_member(layer, "type", "layer"), "layer type");
     if (parsed_layer.type != "Add" && parsed_layer.type != "Linear" &&
         parsed_layer.type != "Embedding" &&
-        parsed_layer.type != "LayerNorm" &&
+        parsed_layer.type != "LayerNorm" && parsed_layer.type != "SplitHeads" &&
         parsed_layer.type != "CausalSelfAttention" &&
         parsed_layer.type != "CrossEntropyLoss" &&
         parsed_layer.type != "MeanSquaredError" &&
         parsed_layer.type != "GELU") {
       json_error(
           "schema-v1 JSON currently supports only Add, Linear, Embedding, "
-          "LayerNorm, GELU, CausalSelfAttention, CrossEntropyLoss, and "
-          "MeanSquaredError layers");
+          "LayerNorm, SplitHeads, GELU, CausalSelfAttention, CrossEntropyLoss, "
+          "and MeanSquaredError layers");
     }
     const auto& attrs =
         require_object(require_member(layer, "attrs", "layer"), "layer attrs");
@@ -561,6 +583,13 @@ Net Net::from_json(std::string_view json) {
           "epsilon",
           require_float(require_member(attrs, "epsilon", "LayerNorm attrs"),
                         "LayerNorm epsilon"));
+    } else if (parsed_layer.type == "SplitHeads") {
+      require_exact_members(attrs, {"heads"}, "SplitHeads attrs");
+      parsed_layer.attrs.emplace(
+          "heads",
+          require_exact_float_integer(
+              require_member(attrs, "heads", "SplitHeads attrs"),
+              "SplitHeads heads"));
     } else if (!attrs.empty()) {
       json_error("schema-v1 layer type does not accept attributes: " +
                  parsed_layer.type);

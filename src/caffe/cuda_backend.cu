@@ -59,6 +59,30 @@ __global__ void add_f32_kernel(const float* left, const float* right,
   }
 }
 
+__global__ void split_heads_f32_kernel(
+    const float* input, float* output, std::uint64_t heads,
+    std::uint64_t sequence, std::uint64_t head_width, std::uint64_t count,
+    bool backward) {
+  const std::uint64_t index =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    const std::uint64_t width = heads * head_width;
+    const std::uint64_t batch = index / (sequence * width);
+    const std::uint64_t within_batch = index % (sequence * width);
+    const std::uint64_t token = within_batch / width;
+    const std::uint64_t feature = within_batch % width;
+    const std::uint64_t head = feature / head_width;
+    const std::uint64_t channel = feature % head_width;
+    const std::uint64_t split_index =
+        ((batch * heads + head) * sequence + token) * head_width + channel;
+    if (backward) {
+      output[index] = input[split_index];
+    } else {
+      output[split_index] = input[index];
+    }
+  }
+}
+
 __global__ void linear_f32_kernel(const float* input, const float* weight,
                                   float* output,
                                   std::uint64_t input_features,
@@ -543,6 +567,60 @@ class CudaAddKernel final : public PreparedKernel {
   }
 
   KernelRequest request_;
+};
+
+class CudaSplitHeadsKernel final : public PreparedKernel {
+ public:
+  explicit CudaSplitHeadsKernel(KernelRequest request, bool backward)
+      : request_(std::move(request)), backward_(backward) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 1 || outputs.size() != 1 ||
+        inputs[0] == nullptr || outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "SplitHeads v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], request_.input_shapes[0]);
+    require_blob(*outputs[0], request_.output_shapes[0]);
+    if (storage_ranges_overlap(*inputs[0], *outputs[0])) {
+      throw std::invalid_argument("SplitHeads v1 input and output storage overlap");
+    }
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    const std::vector<std::int64_t>& split_shape =
+        backward_ ? request_.input_shapes[0] : request_.output_shapes[0];
+    const std::uint64_t count = outputs[0]->element_count();
+    if (count == 0) {
+      return;
+    }
+    constexpr unsigned int threads = 256;
+    const std::uint64_t block_count = (count + threads - 1) / threads;
+    if (block_count > std::numeric_limits<unsigned int>::max()) {
+      throw std::overflow_error("SplitHeads v1 CUDA launch exceeds grid limit");
+    }
+    split_heads_f32_kernel<<<static_cast<unsigned int>(block_count), threads>>>(
+        static_cast<const float*>(inputs[0]->data(request_.device)),
+        static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+        static_cast<std::uint64_t>(split_shape[1]),
+        static_cast<std::uint64_t>(split_shape[2]),
+        static_cast<std::uint64_t>(split_shape[3]), count, backward_);
+    check_cuda(cudaGetLastError(), "SplitHeads v1 CUDA launch");
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "SplitHeads v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+  bool backward_;
 };
 
 class CudaLinearKernel final : public PreparedKernel {
@@ -1551,6 +1629,42 @@ class CudaBackend final : public Backend {
         request.input_shapes[0] == request.input_shapes[1] &&
         request.input_shapes[0] == request.output_shapes[0]) {
       return std::make_unique<CudaAddKernel>(request);
+    }
+    if (request.operation == "SplitHeads" &&
+        request.mode == ExecutionMode::kInference &&
+        request.input_shapes.size() == 1 && request.output_shapes.size() == 1 &&
+        request.input_shapes[0].size() == 3 &&
+        request.output_shapes[0].size() == 4 &&
+        request.attributes.size() == 1 &&
+        request.attributes.count("heads") == 1) {
+      const std::int64_t heads = request.output_shapes[0][1];
+      if (heads > 0 && request.attributes.at("heads") == static_cast<double>(heads) &&
+          request.input_shapes[0][2] > 0 &&
+          request.input_shapes[0][2] % heads == 0 &&
+          request.output_shapes[0] ==
+              std::vector<std::int64_t>{request.input_shapes[0][0], heads,
+                                        request.input_shapes[0][1],
+                                        request.input_shapes[0][2] / heads}) {
+        return std::make_unique<CudaSplitHeadsKernel>(request, false);
+      }
+    }
+    if (request.operation == "SplitHeadsBackward" &&
+        request.mode == ExecutionMode::kTraining &&
+        request.input_shapes.size() == 1 && request.output_shapes.size() == 1 &&
+        request.input_shapes[0].size() == 4 &&
+        request.output_shapes[0].size() == 3 &&
+        request.attributes.size() == 1 &&
+        request.attributes.count("heads") == 1) {
+      const std::int64_t heads = request.input_shapes[0][1];
+      const std::int64_t head_width = request.input_shapes[0][3];
+      const std::int64_t width = request.output_shapes[0][2];
+      if (heads > 0 && request.attributes.at("heads") == static_cast<double>(heads) &&
+          head_width > 0 && width > 0 && width % heads == 0 &&
+          width / heads == head_width &&
+          request.output_shapes[0][0] == request.input_shapes[0][0] &&
+          request.output_shapes[0][1] == request.input_shapes[0][2]) {
+        return std::make_unique<CudaSplitHeadsKernel>(request, true);
+      }
     }
     if (request.mode == ExecutionMode::kInference &&
         request.operation == "Linear" && request.input_shapes.size() == 2 &&

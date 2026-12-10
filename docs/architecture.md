@@ -104,6 +104,12 @@ A layer owns semantic validation, shape/type inference, forward behavior, option
 
 A net parses a versioned strict JSON graph, validates names/attributes/shapes/dtypes/aliases, checks acyclicity, resolves kernels against a backend, plans temporary and backward storage, and executes a fixed topological order. Reverse traversal implements backward; fan-out gradients accumulate explicitly. Shared parameters have one optimizer state.
 
+Multi-head attention layout changes remain explicit graph operations. `SplitHeads`
+maps contiguous `[batch, sequence, width]` projections to
+`[batch, heads, sequence, head_width]` and has an exact inverse backward
+permutation; the required forward merge will be a separate operation rather
+than an implicit reinterpretation.
+
 Autoregressive prefill/decode state is explicit session state, not hidden layer state.
 
 ### Solver
