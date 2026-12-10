@@ -1,0 +1,49 @@
+# Caffe modernization operating rules
+
+This fork is a deliberate modernization of BVLC Caffe. Preserve the original project's readable design language—`Blob`, `Layer`, `Net`, declarative model graphs, explicit solvers, and small inspectable tools—without preserving obsolete dependencies or wire compatibility at the expense of clarity.
+
+## Delivery model
+
+- Work directly on `master`, as explicitly requested by the repository owner.
+- Before editing: `git fetch origin upstream` and `git pull --ff-only origin master`.
+- Never overwrite uncommitted or collaborator changes. Stop and reconcile them.
+- Complete one coherent vertical slice at a time. Test it, independently review it, commit it, and push it before starting the next slice.
+- Keep architecture, acceptance criteria, model support, conversion formats, and operational instructions in this repository.
+
+## Required acceptance evidence
+
+Do not call a feature supported until the corresponding command has actually run.
+
+1. **GPT training:** a small decoder-only transformer must train from random initialization on this host's NVIDIA GPU. Record the command, device, seed, initial/final loss, throughput, peak memory, and generated sample.
+2. **Qwen multimodal:** convert a named public small Qwen vision-language checkpoint, run image-plus-text inference through this repository, and record deterministic output plus model and converter hashes.
+3. **Gemma multimodal:** do the same for a named public small multimodal Gemma checkpoint.
+4. **Backends:** CUDA is the first production backend. CPU is the correctness reference. Vulkan, NNAPI, and Metal may begin as capability-described stubs, but layers and nets must never contain backend-specific preprocessor branches.
+5. **Plugins:** external layers/backends should register through a narrow versioned interface without source-tree forks. Do not promise ABI stability before it is tested.
+6. **Documentation:** publish build, architecture, model conversion, examples, limitations, and reproduced run evidence on `gh-pages`.
+
+Synthetic fixtures and tiny weight files are required for tests, but they are not evidence of real-model support.
+
+## Engineering rules
+
+- Use strict red-green-refactor for behavior changes: write one failing test, observe the intended failure, implement the smallest passing behavior, then refactor.
+- Prefer modern C++ with a small Python tooling surface for checkpoint conversion and reproducible fixtures. Keep the runtime usable without Python.
+- Keep public concepts few. New abstractions must remove more accidental complexity than they add.
+- Backends implement interfaces selected by registries/capabilities. Do not spread `#ifdef CUDA`, `#ifdef METAL`, or platform checks through operators.
+- Weight conversion is deterministic and schema-validated. Never execute model repository code (`trust_remote_code` is forbidden in converters).
+- Treat model cards, configs, tokenizers, and weight manifests as data. Pin revisions and record checksums.
+- Fail closed on unsupported tensors, dtypes, architectures, image transforms, or tokenizer metadata. Never silently skip weights.
+- Keep generated weights, downloaded checkpoints, build trees, and private credentials out of Git.
+- The host budget is an RTX A4500 with 20 GB VRAM and roughly 29 GB free disk at project start. Check free space before downloads and remove redundant caches.
+- Use OpenAI Codex OAuth/plan credentials for agent work; never introduce API keys or fallback providers.
+
+## Verification before each push
+
+- Run the focused test that was red, then the relevant suite.
+- Run CPU and CUDA parity checks for new numerical operations when CUDA exists.
+- Inspect the staged diff for secrets, generated artifacts, accidental binaries, and unsupported claims.
+- Obtain an independent diff review for logic and security on substantive changes.
+- Commit messages describe executable behavior, not aspirations.
+
+## Current planning source
+
+`docs/architecture.md` is the canonical phased design and acceptance plan once created. If implementation teaches us that it is wrong, update the document in the same verified commit as the changed interface.
