@@ -34,6 +34,7 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
     if (layer.type != "Add" && layer.type != "Linear" &&
         layer.type != "Embedding" && layer.type != "LayerNorm" &&
         layer.type != "CausalSelfAttention" &&
+        layer.type != "CrossEntropyLoss" &&
         layer.type != "MeanSquaredError" && layer.type != "GELU") {
       throw std::invalid_argument("Net does not support layer type: " +
                                   layer.type);
@@ -211,6 +212,13 @@ std::map<std::string, Blob> Net::backward(
       accumulate(layer->bottom[2], std::move(input_gradients.value));
       continue;
     }
+    if (layer->type == "CrossEntropyLoss") {
+      accumulate(layer->bottom[0],
+                 CrossEntropyLossLayer().backward(
+                     context, blobs.at(layer->bottom[0]),
+                     blobs.at(layer->bottom[1]), output_gradient->second));
+      continue;
+    }
 
     std::pair<Blob, Blob> input_gradients = [&]() {
       if (layer->type == "Add") {
@@ -319,6 +327,10 @@ std::map<std::string, Blob> Net::execute(
         return CausalSelfAttentionLayer().forward(
             context, blobs.at(layer.bottom[0]), blobs.at(layer.bottom[1]),
             blobs.at(layer.bottom[2]));
+      }
+      if (layer.type == "CrossEntropyLoss") {
+        return CrossEntropyLossLayer().forward(
+            context, blobs.at(layer.bottom[0]), blobs.at(layer.bottom[1]));
       }
       if (layer.type == "MeanSquaredError") {
         return MeanSquaredErrorLayer().forward(
