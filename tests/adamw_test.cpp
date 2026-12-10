@@ -1,6 +1,7 @@
 #include "caffe/solver.hpp"
 
 #include <cmath>
+#include <cstring>
 #include <cstdlib>
 #include <limits>
 #include <memory>
@@ -46,6 +47,23 @@ bool matches(const caffe::Blob& blob, const std::vector<float>& expected) {
     }
   }
   return true;
+}
+
+bool matches_exactly(const caffe::Blob& left, const caffe::Blob& right) {
+  if (left.dtype() != right.dtype() || left.shape() != right.shape()) {
+    return false;
+  }
+  caffe::Blob left_host =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, left.shape());
+  caffe::Blob right_host =
+      caffe::Blob::allocate_cpu(caffe::DType::kFloat32, right.shape());
+  left_host.copy_from(left);
+  right_host.copy_from(right);
+  if (left_host.byte_size() == 0) {
+    return true;
+  }
+  return std::memcmp(left_host.cpu_data(), right_host.cpu_data(),
+                     static_cast<std::size_t>(left_host.byte_size())) == 0;
 }
 
 bool rejects_adamw_attributes(caffe::Backend& backend, caffe::Device device,
@@ -119,6 +137,22 @@ int main(int argc, char** argv) {
     return EXIT_FAILURE;
   }
 
+  const caffe::AdamWState checkpoint = solver.state();
+  caffe::Blob resumed_parameter =
+      caffe::Blob::allocate(backend, device, caffe::DType::kFloat32,
+                            parameter.shape());
+  resumed_parameter.copy_from(parameter);
+  caffe::AdamW resumed_solver({0.1F, 0.9F, 0.99F, 1.0e-8F, 0.01F});
+  resumed_solver.load_state(checkpoint);
+  const caffe::Blob next_gradient =
+      make_blob(backend, device, {2}, {-0.125F, 0.75F});
+  solver.step(context, parameter, next_gradient);
+  resumed_solver.step(context, resumed_parameter, next_gradient);
+  if (solver.step_count() != 3 || resumed_solver.step_count() != 3 ||
+      !matches_exactly(resumed_parameter, parameter)) {
+    return EXIT_FAILURE;
+  }
+
   caffe::Blob other_parameter =
       make_blob(backend, device, {2}, {1.0F, -2.0F});
   try {
@@ -127,7 +161,7 @@ int main(int argc, char** argv) {
     return EXIT_FAILURE;
   } catch (const std::invalid_argument&) {
   }
-  if (solver.step_count() != 2 ||
+  if (solver.step_count() != 3 ||
       !matches(other_parameter, {1.0F, -2.0F})) {
     return EXIT_FAILURE;
   }

@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace caffe {
 
@@ -21,6 +22,13 @@ struct AdamWOptions {
   float weight_decay;
 };
 
+struct AdamWState {
+  std::uint64_t step_count = 0;
+  std::vector<std::int64_t> shape;
+  std::vector<float> first_moment;
+  std::vector<float> second_moment;
+};
+
 class AdamW {
  public:
   explicit AdamW(AdamWOptions options);
@@ -29,6 +37,8 @@ class AdamW {
 
   void step(const ExecutionContext& context, Blob& parameter,
             const Blob& gradient);
+  AdamWState state() const;
+  void load_state(const AdamWState& state);
   std::uint64_t step_count() const noexcept { return step_count_; }
 
  private:
@@ -37,6 +47,7 @@ class AdamW {
   std::optional<Blob> first_moment_;
   std::optional<Blob> second_moment_;
   std::optional<Blob> parameter_storage_;
+  std::optional<AdamWState> loaded_state_;
 };
 
 struct SolverOptions {

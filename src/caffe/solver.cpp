@@ -38,19 +38,36 @@ void AdamW::step(const ExecutionContext& context, Blob& parameter,
         "AdamW cannot change parameter storage after its first step");
   }
   if (!first_moment_) {
-    Blob zeros = Blob::allocate_cpu(DType::kFloat32, parameter.shape());
-    if (zeros.byte_size() != 0) {
-      std::memset(zeros.mutable_cpu_data(), 0,
-                  static_cast<std::size_t>(zeros.byte_size()));
+    Blob initial_first = Blob::allocate_cpu(DType::kFloat32, parameter.shape());
+    Blob initial_second = Blob::allocate_cpu(DType::kFloat32, parameter.shape());
+    if (loaded_state_) {
+      if (loaded_state_->shape != parameter.shape()) {
+        throw std::invalid_argument(
+            "AdamW loaded state shape does not match parameter");
+      }
+      if (initial_first.byte_size() != 0) {
+        std::memcpy(initial_first.mutable_cpu_data(),
+                    loaded_state_->first_moment.data(),
+                    static_cast<std::size_t>(initial_first.byte_size()));
+        std::memcpy(initial_second.mutable_cpu_data(),
+                    loaded_state_->second_moment.data(),
+                    static_cast<std::size_t>(initial_second.byte_size()));
+      }
+    } else if (initial_first.byte_size() != 0) {
+      std::memset(initial_first.mutable_cpu_data(), 0,
+                  static_cast<std::size_t>(initial_first.byte_size()));
+      std::memset(initial_second.mutable_cpu_data(), 0,
+                  static_cast<std::size_t>(initial_second.byte_size()));
     }
     Blob first_moment = Blob::allocate(context.backend(), context.device(),
                                        DType::kFloat32, parameter.shape());
     Blob second_moment = Blob::allocate(context.backend(), context.device(),
                                         DType::kFloat32, parameter.shape());
-    first_moment.copy_from(zeros);
-    second_moment.copy_from(zeros);
+    first_moment.copy_from(initial_first);
+    second_moment.copy_from(initial_second);
     first_moment_.emplace(std::move(first_moment));
     second_moment_.emplace(std::move(second_moment));
+    loaded_state_.reset();
   } else if (first_moment_->shape() != parameter.shape() ||
              first_moment_->device() != parameter.device()) {
     throw std::invalid_argument(
@@ -80,6 +97,56 @@ void AdamW::step(const ExecutionContext& context, Blob& parameter,
                   {&parameter, &*first_moment_, &*second_moment_});
   step_count_ = next_step;
   parameter_storage_ = parameter;
+}
+
+AdamWState AdamW::state() const {
+  if (loaded_state_) {
+    return *loaded_state_;
+  }
+  if (!first_moment_) {
+    return {};
+  }
+  AdamWState result;
+  result.step_count = step_count_;
+  result.shape = first_moment_->shape();
+  result.first_moment.resize(
+      static_cast<std::size_t>(first_moment_->element_count()));
+  result.second_moment.resize(
+      static_cast<std::size_t>(second_moment_->element_count()));
+  Blob first_host = Blob::allocate_cpu(DType::kFloat32, result.shape);
+  Blob second_host = Blob::allocate_cpu(DType::kFloat32, result.shape);
+  first_host.copy_from(*first_moment_);
+  second_host.copy_from(*second_moment_);
+  if (first_host.byte_size() != 0) {
+    std::memcpy(result.first_moment.data(), first_host.cpu_data(),
+                static_cast<std::size_t>(first_host.byte_size()));
+    std::memcpy(result.second_moment.data(), second_host.cpu_data(),
+                static_cast<std::size_t>(second_host.byte_size()));
+  }
+  return result;
+}
+
+void AdamW::load_state(const AdamWState& state) {
+  if (step_count_ != 0 || first_moment_ || parameter_storage_ || loaded_state_) {
+    throw std::logic_error("AdamW state can only be loaded before its first step");
+  }
+  if (state.step_count == 0) {
+    if (!state.shape.empty() || !state.first_moment.empty() ||
+        !state.second_moment.empty()) {
+      throw std::invalid_argument("AdamW zero-step state must be empty");
+    }
+    return;
+  }
+  const Blob shape_metadata(DType::kFloat32, state.shape);
+  const std::size_t element_count =
+      static_cast<std::size_t>(shape_metadata.element_count());
+  if (state.first_moment.size() != element_count ||
+      state.second_moment.size() != element_count) {
+    throw std::invalid_argument("AdamW state moment sizes do not match shape");
+  }
+  AdamWState loaded_state = state;
+  loaded_state_.emplace(std::move(loaded_state));
+  step_count_ = state.step_count;
 }
 
 Solver::Solver(Net net, ExecutionContext context,
