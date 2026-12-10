@@ -29,9 +29,10 @@ Do not call a feature supported until the corresponding command has actually run
 2. **Qwen text:** convert pinned `Qwen/Qwen3-0.6B`, run native C++ text generation through this repository, and record converter/runtime hashes, reference parity, and deterministic token IDs.
 3. **Qwen multimodal:** convert pinned `Qwen/Qwen3-VL-2B-Instruct`, run image-plus-text inference through this repository, and record deterministic output plus model and converter hashes.
 4. **Gemma multimodal:** do the same for pinned `google/gemma-4-E2B-it`.
-5. **Backends:** CUDA is the first production backend. CPU is the correctness reference. Vulkan, NNAPI, and Metal may begin as capability-described stubs, but layers and nets must never contain backend-specific preprocessor branches.
-6. **Plugins:** external layers/backends should register through a narrow versioned interface without source-tree forks. Do not promise ABI stability before it is tested.
-7. **Documentation:** publish build, architecture, model conversion, examples, limitations, and reproduced run evidence on `gh-pages`.
+5. **AlexNet migration oracle:** convert the original BVLC `bvlc_alexnet.caffemodel` plus pinned deploy graph offline, run the converted model in the native runtime on a checked-in canonical image, and compare layer outputs and top-k results against an independently recorded historical reference. The source artifact must match SHA-1 `9116a64c0fbe4459d18f4bb6b56d647b63920377` and SHA-256 `4bff209a9837298157915ef50a4831a59636a6ca1a6b8ebacd990c3a5f3053e0`. This is a bounded migration validator, not a promise of general `.caffemodel` runtime compatibility.
+6. **Backends:** CUDA is the first production backend. CPU is the correctness reference. Vulkan, NNAPI, and Metal may begin as capability-described stubs, but layers and nets must never contain backend-specific preprocessor branches.
+7. **Plugins:** external layers/backends should register through a narrow versioned interface without source-tree forks. Do not promise ABI stability before it is tested.
+8. **Documentation:** publish build, architecture, model conversion, examples, limitations, and reproduced run evidence on `gh-pages`.
 
 Synthetic fixtures and tiny weight files are required for tests, but they are not evidence of real-model support.
 

@@ -68,6 +68,20 @@ Required behavior is defined by the pinned Gemma 4 config and processor. It incl
 
 Models are processed sequentially. Source and converted copies may not coexist for all three targets under the current disk budget.
 
+## Historical migration oracle: BVLC AlexNet
+
+Use the original unrestricted BVLC AlexNet snapshot as a bounded end-to-end migration validator:
+
+- Source graph: `models/bvlc_alexnet/deploy.prototxt` from BVLC Caffe commit `709dc15af4a06bebda027c1eb2b3f3e3375d5077`.
+- Source weights: `bvlc_alexnet.caffemodel`, 243,862,414 bytes.
+- Pinned SHA-1 published by BVLC: `9116a64c0fbe4459d18f4bb6b56d647b63920377`.
+- Independently recorded SHA-256: `4bff209a9837298157915ef50a4831a59636a6ca1a6b8ebacd990c3a5f3053e0`.
+- Cached development path on this host: `~/.cache/caffe-models/bvlc_alexnet.caffemodel`; never commit the binary.
+
+Implement an offline, strict, deterministic importer for this exact graph and weight schema. It must validate every expected layer/tensor and reject unknown or missing data. The native runtime must then execute the converted model on a pinned canonical image and preprocessing recipe. Compare named intermediate tensors and final top-k labels/scores against an independently captured result from the historical implementation, with documented numerical tolerances. The required AlexNet operations include grouped convolution, ReLU, LRN, max pooling, fully connected layers, and softmax.
+
+This oracle does not require protobuf, prototxt, or `.caffemodel` parsing in the runtime, and it does not imply broad compatibility with arbitrary historical Caffe models. Conversion is an offline tool; execution uses only the new native graph and weight bundle.
+
 ## Public runtime design
 
 ### Blob
