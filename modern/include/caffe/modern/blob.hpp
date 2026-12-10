@@ -86,12 +86,53 @@ class Blob {
   const std::vector<std::uint64_t>& strides() const { return strides_; }
   std::uint64_t element_count() const { return element_count_; }
   std::uint64_t byte_size() const { return byte_size_; }
+  std::uint64_t storage_offset() const { return storage_offset_; }
+
+  bool is_contiguous() const {
+    if (element_count_ == 0) {
+      return true;
+    }
+    std::uint64_t expected_stride = 1;
+    for (std::size_t axis = shape_.size(); axis > 0; --axis) {
+      const std::size_t index = axis - 1;
+      if (shape_[index] > 1 && strides_[index] != expected_stride) {
+        return false;
+      }
+      expected_stride *= static_cast<std::uint64_t>(shape_[index]);
+    }
+    return true;
+  }
+
+  Blob slice(const std::vector<std::int64_t>& origin,
+             const std::vector<std::int64_t>& shape) const {
+    if (origin.size() != shape_.size() || shape.size() != shape_.size()) {
+      throw std::invalid_argument("Blob slice rank must match shape rank");
+    }
+
+    std::uint64_t relative_offset = 0;
+    for (std::size_t axis = 0; axis < shape_.size(); ++axis) {
+      if (origin[axis] < 0 || shape[axis] < 0) {
+        throw std::invalid_argument("Blob slice bounds must be nonnegative");
+      }
+      if (origin[axis] > shape_[axis] ||
+          shape[axis] > shape_[axis] - origin[axis]) {
+        throw std::out_of_range("Blob slice is outside its dimension");
+      }
+      relative_offset +=
+          static_cast<std::uint64_t>(origin[axis]) * strides_[axis];
+    }
+
+    Blob result(dtype_, shape);
+    result.strides_ = strides_;
+    result.storage_offset_ = storage_offset_ + relative_offset;
+    return result;
+  }
 
   std::uint64_t offset(const std::vector<std::int64_t>& indices) const {
     if (indices.size() != shape_.size()) {
       throw std::invalid_argument("Blob index rank must match shape rank");
     }
-    std::uint64_t result = 0;
+    std::uint64_t result = storage_offset_;
     for (std::size_t axis = 0; axis < indices.size(); ++axis) {
       if (indices[axis] < 0 || indices[axis] >= shape_[axis]) {
         throw std::out_of_range("Blob index is outside its dimension");
@@ -107,6 +148,7 @@ class Blob {
   std::vector<std::uint64_t> strides_;
   std::uint64_t element_count_;
   std::uint64_t byte_size_;
+  std::uint64_t storage_offset_ = 0;
 };
 
 }  // namespace caffe::modern

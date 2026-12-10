@@ -24,6 +24,49 @@ int main() {
   if (blob.offset({1, 2, 3}) != 23) {
     return EXIT_FAILURE;
   }
+  if (!blob.is_contiguous() || blob.storage_offset() != 0) {
+    return EXIT_FAILURE;
+  }
+
+  const caffe::modern::Blob slice = blob.slice({0, 1, 0}, {2, 2, 4});
+  if (slice.shape() != std::vector<std::int64_t>({2, 2, 4}) ||
+      slice.strides() != std::vector<std::uint64_t>({12, 4, 1}) ||
+      slice.element_count() != 16 || slice.byte_size() != 64 ||
+      slice.storage_offset() != 4 || slice.offset({1, 1, 3}) != 23 ||
+      slice.is_contiguous()) {
+    return EXIT_FAILURE;
+  }
+
+  const caffe::modern::Blob contiguous_slice =
+      blob.slice({1, 1, 0}, {1, 2, 4});
+  if (!contiguous_slice.is_contiguous() ||
+      contiguous_slice.storage_offset() != 16 ||
+      contiguous_slice.offset({0, 1, 3}) != 23) {
+    return EXIT_FAILURE;
+  }
+
+  const caffe::modern::Blob nested = slice.slice({1, 0, 1}, {1, 2, 3});
+  if (nested.storage_offset() != 17 || nested.offset({0, 1, 2}) != 23) {
+    return EXIT_FAILURE;
+  }
+
+  try {
+    (void)blob.slice({0, 2, 0}, {2, 2, 4});
+    return EXIT_FAILURE;
+  } catch (const std::out_of_range&) {
+  }
+
+  try {
+    (void)blob.slice({0, 0}, {1, 1});
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+
+  try {
+    (void)blob.slice({0, 0, 0}, {1, -1, 1});
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
 
   try {
     (void)blob.offset({1, 2});
