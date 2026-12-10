@@ -143,6 +143,12 @@ int main() {
   }
 
   try {
+    (void)caffe::Net({"invalid", {""}, {}, {""}});
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+
+  try {
     (void)caffe::Net(
         {"invalid", {"value", "other"},
          {{"overwrite", "Add", {"value", "other"}, {"value"}}}, {"value"}});

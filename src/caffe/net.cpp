@@ -7,6 +7,11 @@
 namespace caffe {
 
 Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
+  for (const std::string& input : definition_.inputs) {
+    if (input.empty()) {
+      throw std::invalid_argument("Net input names must not be empty");
+    }
+  }
   std::set<std::string> available(definition_.inputs.begin(),
                                   definition_.inputs.end());
   if (available.size() != definition_.inputs.size()) {
