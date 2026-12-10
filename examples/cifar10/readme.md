@@ -11,7 +11,7 @@ Alex's CIFAR-10 tutorial, Caffe style
 
 Alex Krizhevsky's [cuda-convnet](https://code.google.com/p/cuda-convnet/) details the model definitions, parameters, and training procedure for good performance on CIFAR-10. This example reproduces his results in Caffe.
 
-We will assume that you have Caffe successfully compiled. If not, please refer to the [Installation page](/installation.html). In this tutorial, we will assume that your caffe installation is located at `CAFFE_ROOT`.
+This historical example is not built by the current native build. The commands below describe the retired runtime and assume its source tree is located at `CAFFE_ROOT`.
 
 We thank @chyojn for the pull request that defined the model schemas and solver configurations.
 

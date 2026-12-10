@@ -8,7 +8,7 @@ priority: 1
 
 # Training LeNet on MNIST with Caffe
 
-We will assume that you have Caffe successfully compiled. If not, please refer to the [Installation page](/installation.html). In this tutorial, we will assume that your Caffe installation is located at `CAFFE_ROOT`.
+This historical example is not built by the current native build. The commands below describe the retired runtime and assume its source tree is located at `CAFFE_ROOT`.
 
 ## Prepare Datasets
 

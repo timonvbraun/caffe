@@ -41,8 +41,8 @@ Tutorial presentation of the framework and a full-day crash course.
 Practical guide and framework reference.
 - [arXiv / ACM MM '14 paper](http://arxiv.org/abs/1408.5093)<br>
 A 4-page report for the ACM Multimedia Open Source competition (arXiv:1408.5093v1).
-- [Installation instructions](/installation.html)<br>
-Tested on Ubuntu, Red Hat, OS X.
+- [Native build and installation](/build.html)<br>
+The repository root provides the supported CPU and CUDA CMake builds.
 * [Model Zoo](/model_zoo.html)<br>
 BAIR suggests a standard distribution format for Caffe models, and provides trained models.
 * [Developing & Contributing](/development.html)<br>

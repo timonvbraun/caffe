@@ -11,8 +11,7 @@ priority: 100
 This example shows how you can use weight sharing and a contrastive loss
 function to learn a model using a siamese network in Caffe.
 
-We will assume that you have caffe successfully compiled. If not, please refer
-to the [Installation page](../../installation.html). This example builds on the
+This historical example is not built by the current native build. It builds on the
 [MNIST tutorial](mnist.html) so it would be a good idea to read that before
 continuing.
 
