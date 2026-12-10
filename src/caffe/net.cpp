@@ -20,6 +20,7 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
   if (input_names.size() != definition_.inputs.size()) {
     throw std::invalid_argument("Net input names must be unique");
   }
+
   std::set<std::string> layer_names;
   std::set<std::string> blob_names = input_names;
   for (const LayerDefinition& layer : definition_.layers) {
@@ -151,6 +152,14 @@ std::map<std::string, Blob> Net::execute(
   for (const std::string& name : definition_.inputs) {
     if (inputs.count(name) == 0) {
       throw std::invalid_argument("Net is missing required input: " + name);
+    }
+    const auto declaration = input_definitions_.find(name);
+    if (declaration != input_definitions_.end() &&
+        (inputs.at(name).dtype() != declaration->second.first ||
+         inputs.at(name).shape() != declaration->second.second)) {
+      throw std::invalid_argument(
+          "Net input " + name +
+          " does not match its declared dtype and shape");
     }
   }
 

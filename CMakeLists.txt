@@ -14,6 +14,7 @@ add_library(caffe STATIC
   src/caffe/blob.cpp
   src/caffe/layer.cpp
   src/caffe/net.cpp
+  src/caffe/net_json.cpp
   src/caffe/numeric_check.cpp)
 add_library(Caffe::caffe ALIAS caffe)
 target_compile_features(caffe PUBLIC cxx_std_17)
@@ -95,6 +96,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(net_test PRIVATE caffe)
   add_test(NAME net COMMAND net_test)
 
+  add_executable(net_json_test tests/net_json_test.cpp)
+  target_compile_features(net_json_test PRIVATE cxx_std_17)
+  target_link_libraries(net_json_test PRIVATE caffe)
+  add_test(NAME net_json_cpu COMMAND net_json_test)
+
   if(NOT CAFFE_ENABLE_CUDA)
     add_executable(cuda_backend_stub_test tests/cuda_backend_stub_test.cpp)
     target_compile_features(cuda_backend_stub_test PRIVATE cxx_std_17)
@@ -112,6 +118,8 @@ if(CAFFE_BUILD_TESTS)
     target_compile_features(cuda_backend_test PRIVATE cxx_std_17)
     target_link_libraries(cuda_backend_test PRIVATE caffe)
     add_test(NAME cuda_backend COMMAND cuda_backend_test)
+
+    add_test(NAME net_json_cuda COMMAND net_json_test --cuda)
 
     add_test(
       NAME cuda_probe

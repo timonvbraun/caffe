@@ -5,6 +5,8 @@
 
 #include <map>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace caffe {
@@ -27,6 +29,8 @@ class Net {
  public:
   explicit Net(NetDefinition definition);
 
+  static Net from_json(std::string_view json);
+
   std::map<std::string, Blob> forward(
       const ExecutionContext& context,
       const std::map<std::string, Blob>& inputs) const;
@@ -42,6 +46,8 @@ class Net {
       const std::map<std::string, Blob>& inputs) const;
 
   NetDefinition definition_;
+  std::map<std::string, std::pair<DType, std::vector<std::int64_t>>>
+      input_definitions_;
 };
 
 }  // namespace caffe
