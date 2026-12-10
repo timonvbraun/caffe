@@ -60,6 +60,10 @@ std::map<std::string, Blob> Net::forward(
         return LinearLayer().forward(context, blobs.at(layer.bottom[0]),
                                      blobs.at(layer.bottom[1]));
       }
+      if (layer.type == "MeanSquaredError") {
+        return MeanSquaredErrorLayer().forward(
+            context, blobs.at(layer.bottom[0]), blobs.at(layer.bottom[1]));
+      }
       throw std::invalid_argument("Net does not support layer type: " +
                                   layer.type);
     }();

@@ -1,5 +1,6 @@
 #include "caffe/net.hpp"
 
+#include <cmath>
 #include <cstdlib>
 #include <map>
 #include <memory>
@@ -69,6 +70,19 @@ int main() {
     if (projected[index] != expected_projection[index]) {
       return EXIT_FAILURE;
     }
+  }
+
+  const caffe::Net loss_net(
+      {"loss", {"prediction", "target"},
+       {{"measure", "MeanSquaredError", {"prediction", "target"}, {"loss"}}},
+       {"loss"}});
+  const std::map<std::string, caffe::Blob> loss_outputs = loss_net.forward(
+      context, {{"prediction", input}, {"target", weight}});
+  const caffe::Blob& loss = loss_outputs.at("loss");
+  const float loss_value = static_cast<const float*>(loss.cpu_data())[0];
+  if (!loss.shape().empty() || !std::isfinite(loss_value) ||
+      std::fabs(loss_value - 5.2083335F) > 1.0e-6F) {
+    return EXIT_FAILURE;
   }
 
   try {
