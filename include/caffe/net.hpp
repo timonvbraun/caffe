@@ -25,6 +25,11 @@ struct NetDefinition {
   std::vector<std::string> outputs;
 };
 
+struct BlobDefinition {
+  DType dtype;
+  std::vector<std::int64_t> shape;
+};
+
 class Net {
  public:
   explicit Net(NetDefinition definition);
@@ -33,6 +38,12 @@ class Net {
 
   const NetDefinition& definition() const & noexcept { return definition_; }
   const NetDefinition& definition() const && = delete;
+  const std::map<std::string, BlobDefinition>& input_definitions() const &
+      noexcept {
+    return input_definitions_;
+  }
+  const std::map<std::string, BlobDefinition>& input_definitions() const && =
+      delete;
 
   std::map<std::string, Blob> forward(
       const ExecutionContext& context,
@@ -49,8 +60,7 @@ class Net {
       const std::map<std::string, Blob>& inputs) const;
 
   NetDefinition definition_;
-  std::map<std::string, std::pair<DType, std::vector<std::int64_t>>>
-      input_definitions_;
+  std::map<std::string, BlobDefinition> input_definitions_;
 };
 
 }  // namespace caffe

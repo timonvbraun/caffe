@@ -481,8 +481,7 @@ Net Net::from_json(std::string_view json) {
   }
 
   NetDefinition definition;
-  std::map<std::string, std::pair<DType, std::vector<std::int64_t>>>
-      input_definitions;
+  std::map<std::string, BlobDefinition> input_definitions;
   definition.name = require_string(require_member(root, "name", "root"), "name");
 
   const auto& inputs =
@@ -508,7 +507,7 @@ Net Net::from_json(std::string_view json) {
     (void)Blob(dtype, shape);
     definition.inputs.push_back(input.first);
     input_definitions.emplace(input.first,
-                              std::make_pair(dtype, std::move(shape)));
+                              BlobDefinition{dtype, std::move(shape)});
   }
 
   const auto& layers =

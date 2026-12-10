@@ -155,8 +155,8 @@ std::map<std::string, Blob> Net::execute(
     }
     const auto declaration = input_definitions_.find(name);
     if (declaration != input_definitions_.end() &&
-        (inputs.at(name).dtype() != declaration->second.first ||
-         inputs.at(name).shape() != declaration->second.second)) {
+        (inputs.at(name).dtype() != declaration->second.dtype ||
+         inputs.at(name).shape() != declaration->second.shape)) {
       throw std::invalid_argument(
           "Net input " + name +
           " does not match its declared dtype and shape");

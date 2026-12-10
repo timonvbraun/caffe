@@ -8,7 +8,8 @@ Modernization is in progress. The repository-root CMake build currently provides
 
 - a small native C++ library with the initial runtime-typed `Blob`;
 - a deterministic backend registry with CPU device capability reporting;
-- an installable native `caffe` CLI with version reporting and strict JSON graph inspection;
+- an installable native `caffe` CLI with version reporting, strict JSON graph
+  inspection, and explicit CPU/CUDA execution of f32 graph inputs;
 - checked numerical helpers;
 - CPU-only configuration with no CUDA discovery;
 - an optional CUDA 12 prerequisite probe covering allocation, a custom kernel, and cuBLAS FP32/BF16 matrix multiplication;
@@ -25,6 +26,8 @@ cmake -S . -B build-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-cpu
 ctest --test-dir build-cpu --output-on-failure
 build-cpu/caffe inspect path/to/graph.json
+build-cpu/caffe run path/to/graph.json \
+  --input left=1,2,3 --input right=0.5,1.5,-1
 ```
 
 ## Design and acceptance plan

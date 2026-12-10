@@ -119,6 +119,13 @@ if(CAFFE_BUILD_TESTS)
             $<TARGET_FILE:caffe_cli>
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/add_graph.json)
 
+  add_test(
+    NAME cli_run_cpu
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_run_test.sh
+            $<TARGET_FILE:caffe_cli>
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/add_graph.json
+            cpu)
+
   if(CAFFE_ENABLE_CUDA)
     add_executable(cuda_backend_test tests/cuda_backend_test.cpp)
     target_compile_features(cuda_backend_test PRIVATE cxx_std_17)
@@ -126,6 +133,13 @@ if(CAFFE_BUILD_TESTS)
     add_test(NAME cuda_backend COMMAND cuda_backend_test)
 
     add_test(NAME net_json_cuda COMMAND net_json_test --cuda)
+
+    add_test(
+      NAME cli_run_cuda
+      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_run_test.sh
+              $<TARGET_FILE:caffe_cli>
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/add_graph.json
+              cuda)
 
     add_test(
       NAME cuda_probe
