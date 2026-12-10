@@ -208,6 +208,124 @@ class CpuLinearBackwardKernel final : public PreparedKernel {
   KernelRequest request_;
 };
 
+class CpuEmbeddingKernel final : public PreparedKernel {
+ public:
+  explicit CpuEmbeddingKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 2 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "Embedding v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], DType::kInt64, request_.input_shapes[0]);
+    require_blob(*inputs[1], DType::kFloat32, request_.input_shapes[1]);
+    require_blob(*outputs[0], DType::kFloat32, request_.output_shapes[0]);
+    if (storage_ranges_overlap(*inputs[0], *outputs[0]) ||
+        storage_ranges_overlap(*inputs[1], *outputs[0])) {
+      throw std::invalid_argument("Embedding v1 input and output storage overlap");
+    }
+
+    const auto* indices =
+        static_cast<const std::int64_t*>(inputs[0]->cpu_data());
+    const auto* weight = static_cast<const float*>(inputs[1]->cpu_data());
+    auto* output = static_cast<float*>(outputs[0]->mutable_cpu_data());
+    const std::int64_t vocabulary = request_.input_shapes[1][0];
+    const std::uint64_t width =
+        static_cast<std::uint64_t>(request_.input_shapes[1][1]);
+    for (std::uint64_t row = 0; row < inputs[0]->element_count(); ++row) {
+      if (indices[row] < 0 || indices[row] >= vocabulary) {
+        throw std::out_of_range("Embedding index is outside the vocabulary");
+      }
+      const std::uint64_t source =
+          static_cast<std::uint64_t>(indices[row]) * width;
+      for (std::uint64_t column = 0; column < width; ++column) {
+        output[row * width + column] = weight[source + column];
+      }
+    }
+  }
+
+ private:
+  void require_blob(const Blob& blob, DType dtype,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "Embedding v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
+class CpuEmbeddingBackwardKernel final : public PreparedKernel {
+ public:
+  explicit CpuEmbeddingBackwardKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 2 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "EmbeddingBackward v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], DType::kInt64, request_.input_shapes[0]);
+    require_blob(*inputs[1], DType::kFloat32, request_.input_shapes[1]);
+    require_blob(*outputs[0], DType::kFloat32, request_.output_shapes[0]);
+    if (storage_ranges_overlap(*inputs[0], *outputs[0]) ||
+        storage_ranges_overlap(*inputs[1], *outputs[0])) {
+      throw std::invalid_argument(
+          "EmbeddingBackward v1 input and output storage overlap");
+    }
+
+    const auto* indices =
+        static_cast<const std::int64_t*>(inputs[0]->cpu_data());
+    const auto* output_gradient =
+        static_cast<const float*>(inputs[1]->cpu_data());
+    auto* weight_gradient =
+        static_cast<float*>(outputs[0]->mutable_cpu_data());
+    const std::int64_t vocabulary = request_.output_shapes[0][0];
+    const std::uint64_t width =
+        static_cast<std::uint64_t>(request_.output_shapes[0][1]);
+    for (std::uint64_t row = 0; row < inputs[0]->element_count(); ++row) {
+      if (indices[row] < 0 || indices[row] >= vocabulary) {
+        throw std::out_of_range(
+            "Embedding backward index is outside the vocabulary");
+      }
+    }
+    for (std::int64_t token = 0; token < vocabulary; ++token) {
+      for (std::uint64_t column = 0; column < width; ++column) {
+        float sum = 0.0F;
+        for (std::uint64_t row = 0; row < inputs[0]->element_count(); ++row) {
+          if (indices[row] == token) {
+            sum += output_gradient[row * width + column];
+          }
+        }
+        weight_gradient[static_cast<std::uint64_t>(token) * width + column] = sum;
+      }
+    }
+  }
+
+ private:
+  void require_blob(const Blob& blob, DType dtype,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "EmbeddingBackward v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CpuMeanSquaredErrorKernel final : public PreparedKernel {
  public:
   explicit CpuMeanSquaredErrorKernel(KernelRequest request)
@@ -460,6 +578,26 @@ class CpuBackend final : public Backend {
       expected.back() = request.input_shapes[1][0];
       if (request.input_shapes[2] == expected) {
         return std::make_unique<CpuLinearBackwardKernel>(request);
+      }
+    }
+    if (request.mode == ExecutionMode::kInference &&
+        request.operation == "Embedding" &&
+        request.input_shapes.size() == 2 && request.output_shapes.size() == 1 &&
+        request.input_shapes[1].size() == 2 && request.input_shapes[1][0] > 0) {
+      std::vector<std::int64_t> expected = request.input_shapes[0];
+      expected.push_back(request.input_shapes[1][1]);
+      if (request.output_shapes[0] == expected) {
+        return std::make_unique<CpuEmbeddingKernel>(request);
+      }
+    }
+    if (request.mode == ExecutionMode::kTraining &&
+        request.operation == "EmbeddingBackward" &&
+        request.input_shapes.size() == 2 && request.output_shapes.size() == 1 &&
+        request.output_shapes[0].size() == 2 && request.output_shapes[0][0] > 0) {
+      std::vector<std::int64_t> expected = request.input_shapes[0];
+      expected.push_back(request.output_shapes[0][1]);
+      if (request.input_shapes[1] == expected) {
+        return std::make_unique<CpuEmbeddingBackwardKernel>(request);
       }
     }
     if (request.mode == ExecutionMode::kInference &&

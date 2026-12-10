@@ -113,6 +113,39 @@ __global__ void linear_backward_weight_f32_kernel(
   }
 }
 
+__global__ void embedding_f32_kernel(const std::int64_t* indices,
+                                     const float* weight, float* output,
+                                     std::uint64_t width,
+                                     std::uint64_t count) {
+  const std::uint64_t index =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    const std::uint64_t row = index / width;
+    const std::uint64_t column = index % width;
+    output[index] =
+        weight[static_cast<std::uint64_t>(indices[row]) * width + column];
+  }
+}
+
+__global__ void embedding_backward_f32_kernel(
+    const std::int64_t* indices, const float* output_gradient,
+    float* weight_gradient, std::uint64_t index_count, std::uint64_t width,
+    std::uint64_t count) {
+  const std::uint64_t index =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    const std::int64_t token = static_cast<std::int64_t>(index / width);
+    const std::uint64_t column = index % width;
+    float sum = 0.0F;
+    for (std::uint64_t row = 0; row < index_count; ++row) {
+      if (indices[row] == token) {
+        sum += output_gradient[row * width + column];
+      }
+    }
+    weight_gradient[index] = sum;
+  }
+}
+
 __global__ void mean_squared_error_f32_kernel(const float* prediction,
                                               const float* target,
                                               float* output,
@@ -333,6 +366,142 @@ class CudaLinearBackwardKernel final : public PreparedKernel {
         blob.device() != request_.device || !blob.is_contiguous()) {
       throw std::invalid_argument(
           "LinearBackward v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
+void validate_embedding_indices(const Blob& indices, Device device,
+                                std::int64_t vocabulary,
+                                const char* operation) {
+  const std::uint64_t count = indices.element_count();
+  if (count > std::numeric_limits<std::size_t>::max() / sizeof(std::int64_t)) {
+    throw std::overflow_error(std::string(operation) +
+                              " index count exceeds address space");
+  }
+  std::vector<std::int64_t> host(static_cast<std::size_t>(count));
+  if (count != 0) {
+    check_cuda(cudaMemcpy(host.data(), indices.data(device),
+                          host.size() * sizeof(std::int64_t),
+                          cudaMemcpyDeviceToHost),
+               operation);
+  }
+  for (const std::int64_t index : host) {
+    if (index < 0 || index >= vocabulary) {
+      throw std::out_of_range(std::string(operation) +
+                              " index is outside the vocabulary");
+    }
+  }
+}
+
+class CudaEmbeddingKernel final : public PreparedKernel {
+ public:
+  explicit CudaEmbeddingKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 2 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "Embedding v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], DType::kInt64, request_.input_shapes[0]);
+    require_blob(*inputs[1], DType::kFloat32, request_.input_shapes[1]);
+    require_blob(*outputs[0], DType::kFloat32, request_.output_shapes[0]);
+    if (storage_ranges_overlap(*inputs[0], *outputs[0]) ||
+        storage_ranges_overlap(*inputs[1], *outputs[0])) {
+      throw std::invalid_argument("Embedding v1 input and output storage overlap");
+    }
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    validate_embedding_indices(*inputs[0], request_.device,
+                               request_.input_shapes[1][0], "Embedding v1");
+    const std::uint64_t count = outputs[0]->element_count();
+    if (count == 0) {
+      return;
+    }
+    constexpr unsigned int threads = 256;
+    const std::uint64_t block_count = (count + threads - 1) / threads;
+    if (block_count > std::numeric_limits<unsigned int>::max()) {
+      throw std::overflow_error("Embedding v1 CUDA launch exceeds grid limit");
+    }
+    embedding_f32_kernel<<<static_cast<unsigned int>(block_count), threads>>>(
+        static_cast<const std::int64_t*>(inputs[0]->data(request_.device)),
+        static_cast<const float*>(inputs[1]->data(request_.device)),
+        static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+        static_cast<std::uint64_t>(request_.input_shapes[1][1]), count);
+    check_cuda(cudaGetLastError(), "Embedding v1 CUDA launch");
+  }
+
+ private:
+  void require_blob(const Blob& blob, DType dtype,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "Embedding v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
+class CudaEmbeddingBackwardKernel final : public PreparedKernel {
+ public:
+  explicit CudaEmbeddingBackwardKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 2 || outputs.size() != 1 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || outputs[0] == nullptr) {
+      throw std::invalid_argument(
+          "EmbeddingBackward v1 received invalid execution arguments");
+    }
+    require_blob(*inputs[0], DType::kInt64, request_.input_shapes[0]);
+    require_blob(*inputs[1], DType::kFloat32, request_.input_shapes[1]);
+    require_blob(*outputs[0], DType::kFloat32, request_.output_shapes[0]);
+    if (storage_ranges_overlap(*inputs[0], *outputs[0]) ||
+        storage_ranges_overlap(*inputs[1], *outputs[0])) {
+      throw std::invalid_argument(
+          "EmbeddingBackward v1 input and output storage overlap");
+    }
+    check_cuda(cudaSetDevice(request_.device.ordinal), "cudaSetDevice");
+    validate_embedding_indices(*inputs[0], request_.device,
+                               request_.output_shapes[0][0],
+                               "EmbeddingBackward v1");
+    const std::uint64_t count = outputs[0]->element_count();
+    if (count == 0) {
+      return;
+    }
+    constexpr unsigned int threads = 256;
+    const std::uint64_t block_count = (count + threads - 1) / threads;
+    if (block_count > std::numeric_limits<unsigned int>::max()) {
+      throw std::overflow_error(
+          "EmbeddingBackward v1 CUDA launch exceeds grid limit");
+    }
+    embedding_backward_f32_kernel<<<
+        static_cast<unsigned int>(block_count), threads>>>(
+        static_cast<const std::int64_t*>(inputs[0]->data(request_.device)),
+        static_cast<const float*>(inputs[1]->data(request_.device)),
+        static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+        inputs[0]->element_count(),
+        static_cast<std::uint64_t>(request_.output_shapes[0][1]), count);
+    check_cuda(cudaGetLastError(), "EmbeddingBackward v1 CUDA launch");
+  }
+
+ private:
+  void require_blob(const Blob& blob, DType dtype,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "EmbeddingBackward v1 Blob does not match prepared request");
     }
   }
 
@@ -615,6 +784,26 @@ class CudaBackend final : public Backend {
       expected.back() = request.input_shapes[1][0];
       if (request.input_shapes[2] == expected) {
         return std::make_unique<CudaLinearBackwardKernel>(request);
+      }
+    }
+    if (request.mode == ExecutionMode::kInference &&
+        request.operation == "Embedding" &&
+        request.input_shapes.size() == 2 && request.output_shapes.size() == 1 &&
+        request.input_shapes[1].size() == 2 && request.input_shapes[1][0] > 0) {
+      std::vector<std::int64_t> expected = request.input_shapes[0];
+      expected.push_back(request.input_shapes[1][1]);
+      if (request.output_shapes[0] == expected) {
+        return std::make_unique<CudaEmbeddingKernel>(request);
+      }
+    }
+    if (request.mode == ExecutionMode::kTraining &&
+        request.operation == "EmbeddingBackward" &&
+        request.input_shapes.size() == 2 && request.output_shapes.size() == 1 &&
+        request.output_shapes[0].size() == 2 && request.output_shapes[0][0] > 0) {
+      std::vector<std::int64_t> expected = request.input_shapes[0];
+      expected.push_back(request.output_shapes[0][1]);
+      if (request.input_shapes[1] == expected) {
+        return std::make_unique<CudaEmbeddingBackwardKernel>(request);
       }
     }
     if (request.mode == ExecutionMode::kInference &&

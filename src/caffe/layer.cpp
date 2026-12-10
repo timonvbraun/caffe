@@ -142,6 +142,84 @@ std::pair<Blob, Blob> LinearLayer::backward(
   return {std::move(input_gradient), std::move(weight_gradient)};
 }
 
+Blob EmbeddingLayer::forward(const ExecutionContext& context,
+                             const Blob& indices, const Blob& weight) const {
+  if (indices.dtype() != DType::kInt64 || weight.dtype() != DType::kFloat32) {
+    throw std::invalid_argument(
+        "Embedding v1 requires I64 indices and FP32 weights");
+  }
+  if (weight.shape().size() != 2 || weight.shape()[0] == 0) {
+    throw std::invalid_argument(
+        "Embedding weight must have shape [vocabulary, width]");
+  }
+  if (!indices.is_contiguous() || !weight.is_contiguous()) {
+    throw std::invalid_argument("Embedding inputs must be contiguous");
+  }
+  if (indices.device() != context.device() ||
+      weight.device() != context.device()) {
+    throw std::invalid_argument(
+        "Embedding inputs must be on the execution device");
+  }
+
+  std::vector<std::int64_t> output_shape = indices.shape();
+  output_shape.push_back(weight.shape()[1]);
+  Blob output = Blob::allocate(context.backend(), context.device(),
+                               DType::kFloat32, output_shape);
+  const KernelRequest request{"Embedding",
+                              1,
+                              DType::kFloat32,
+                              {indices.shape(), weight.shape()},
+                              {output_shape},
+                              context.device(),
+                              ExecutionMode::kInference,
+                              true};
+  context.execute(request, {&indices, &weight}, {&output});
+  return output;
+}
+
+Blob EmbeddingLayer::backward(const ExecutionContext& context,
+                              const Blob& indices, const Blob& weight,
+                              const Blob& output_gradient) const {
+  if (indices.dtype() != DType::kInt64 || weight.dtype() != DType::kFloat32 ||
+      output_gradient.dtype() != DType::kFloat32) {
+    throw std::invalid_argument(
+        "Embedding backward v1 requires I64 indices and FP32 values");
+  }
+  if (weight.shape().size() != 2 || weight.shape()[0] == 0) {
+    throw std::invalid_argument(
+        "Embedding backward weight must have shape [vocabulary, width]");
+  }
+  std::vector<std::int64_t> expected_gradient_shape = indices.shape();
+  expected_gradient_shape.push_back(weight.shape()[1]);
+  if (output_gradient.shape() != expected_gradient_shape) {
+    throw std::invalid_argument(
+        "Embedding backward output gradient shape is incompatible");
+  }
+  if (!indices.is_contiguous() || !weight.is_contiguous() ||
+      !output_gradient.is_contiguous()) {
+    throw std::invalid_argument("Embedding backward inputs must be contiguous");
+  }
+  if (indices.device() != context.device() ||
+      weight.device() != context.device() ||
+      output_gradient.device() != context.device()) {
+    throw std::invalid_argument(
+        "Embedding backward inputs must be on the execution device");
+  }
+
+  Blob weight_gradient = Blob::allocate(
+      context.backend(), context.device(), DType::kFloat32, weight.shape());
+  const KernelRequest request{"EmbeddingBackward",
+                              1,
+                              DType::kFloat32,
+                              {indices.shape(), output_gradient.shape()},
+                              {weight.shape()},
+                              context.device(),
+                              ExecutionMode::kTraining,
+                              true};
+  context.execute(request, {&indices, &output_gradient}, {&weight_gradient});
+  return weight_gradient;
+}
+
 Blob MeanSquaredErrorLayer::forward(const ExecutionContext& context,
                                     const Blob& prediction,
                                     const Blob& target) const {

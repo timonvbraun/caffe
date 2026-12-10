@@ -39,6 +39,14 @@ class LinearLayer {
                                  const Blob& output_gradient) const;
 };
 
+class EmbeddingLayer {
+ public:
+  Blob forward(const ExecutionContext& context, const Blob& indices,
+               const Blob& weight) const;
+  Blob backward(const ExecutionContext& context, const Blob& indices,
+                const Blob& weight, const Blob& output_gradient) const;
+};
+
 class MeanSquaredErrorLayer {
  public:
   Blob forward(const ExecutionContext& context, const Blob& prediction,
