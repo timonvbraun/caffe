@@ -33,12 +33,18 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
     }
     if (layer.type != "Add" && layer.type != "Linear" &&
         layer.type != "Embedding" && layer.type != "LayerNorm" &&
+        layer.type != "CausalSelfAttention" &&
         layer.type != "MeanSquaredError" && layer.type != "GELU") {
       throw std::invalid_argument("Net does not support layer type: " +
                                   layer.type);
     }
     const std::size_t required_inputs =
-        layer.type == "GELU" ? 1 : (layer.type == "LayerNorm" ? 3 : 2);
+        layer.type == "GELU"
+            ? 1
+            : ((layer.type == "LayerNorm" ||
+                layer.type == "CausalSelfAttention")
+                   ? 3
+                   : 2);
     if (layer.type == "LayerNorm") {
       if (layer.attrs.size() != 1 || layer.attrs.count("epsilon") == 0) {
         throw std::invalid_argument(
@@ -195,6 +201,16 @@ std::map<std::string, Blob> Net::backward(
       accumulate(layer->bottom[2], std::move(input_gradients.bias));
       continue;
     }
+    if (layer->type == "CausalSelfAttention") {
+      CausalSelfAttentionGradients input_gradients =
+          CausalSelfAttentionLayer().backward(
+              context, blobs.at(layer->bottom[0]), blobs.at(layer->bottom[1]),
+              blobs.at(layer->bottom[2]), output_gradient->second);
+      accumulate(layer->bottom[0], std::move(input_gradients.query));
+      accumulate(layer->bottom[1], std::move(input_gradients.key));
+      accumulate(layer->bottom[2], std::move(input_gradients.value));
+      continue;
+    }
 
     std::pair<Blob, Blob> input_gradients = [&]() {
       if (layer->type == "Add") {
@@ -298,6 +314,11 @@ std::map<std::string, Blob> Net::execute(
         return LayerNormLayer(layer.attrs.at("epsilon"))
             .forward(context, blobs.at(layer.bottom[0]),
                      blobs.at(layer.bottom[1]), blobs.at(layer.bottom[2]));
+      }
+      if (layer.type == "CausalSelfAttention") {
+        return CausalSelfAttentionLayer().forward(
+            context, blobs.at(layer.bottom[0]), blobs.at(layer.bottom[1]),
+            blobs.at(layer.bottom[2]));
       }
       if (layer.type == "MeanSquaredError") {
         return MeanSquaredErrorLayer().forward(
