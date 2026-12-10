@@ -13,10 +13,8 @@ priority: 10
 This historical demo depends on the legacy Python runtime and is not supported
 by the current native build.
 
-Make sure that you have obtained the Reference CaffeNet Model and the ImageNet Auxiliary Data:
-
-    ./scripts/download_model_binary.py models/bvlc_reference_caffenet
-    ./data/ilsvrc12/get_ilsvrc_aux.sh
+It also expects a separately provisioned Reference CaffeNet model and ImageNet
+auxiliary data.
 
 NOTE: if you run into trouble, try re-downloading the auxiliary files.
 

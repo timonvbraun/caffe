@@ -33,12 +33,8 @@ in your build directory.
 
 ## Usage
 
-To use the pre-trained CaffeNet model with the classification example,
-you need to download it from the "Model Zoo" using the following
-script:
-```
-./scripts/download_model_binary.py models/bvlc_reference_caffenet
-```
+This historical example requires a separately provisioned pre-trained CaffeNet
+model; the current repository does not download legacy model binaries.
 The ImageNet labels file (also called the *synset file*) is also
 required in order to map a prediction to the name of the class:
 ```

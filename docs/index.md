@@ -43,8 +43,6 @@ Practical guide and framework reference.
 A 4-page report for the ACM Multimedia Open Source competition (arXiv:1408.5093v1).
 - [Native build and installation](/build.html)<br>
 The repository root provides the supported CPU and CUDA CMake builds.
-* [Model Zoo](/model_zoo.html)<br>
-BAIR suggests a standard distribution format for Caffe models, and provides trained models.
 * [Developing & Contributing](/development.html)<br>
 Guidelines for development and contributing to Caffe.
 * [API Documentation](/doxygen/annotated.html)<br>

@@ -55,7 +55,7 @@ Using a script, we will download a small subset of the data and split it into tr
 This script downloads images and writes train/val file lists into `data/flickr_style`.
 The prototxts in this example assume this, and also assume the presence of the ImageNet mean file (run `get_ilsvrc_aux.sh` from `data/ilsvrc12` to obtain this if you haven't yet).
 
-We'll also need the ImageNet-trained model, which you can obtain by running `./scripts/download_model_binary.py models/bvlc_reference_caffenet`.
+This historical example also requires a separately provisioned ImageNet-trained model.
 
 Now we can train! The key to fine-tuning is the `-weights` argument in the
 command below, which tells Caffe that we want to load weights from a pre-trained
@@ -160,7 +160,7 @@ Now try fine-tuning to your own tasks and data!
 ## Trained model
 
 We provide a model trained on all 80K images, with final accuracy of 39%.
-Simply do `./scripts/download_model_binary.py models/finetune_flickr_style` to obtain it.
+The current repository does not distribute or download that legacy binary.
 
 ## License
 
