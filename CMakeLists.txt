@@ -9,7 +9,9 @@ option(CAFFE_BUILD_TESTS "Build Caffe tests" ON)
 set(CAFFE_CUDA_ARCHITECTURES "86" CACHE STRING
     "CUDA architectures used by Caffe CUDA targets")
 
-add_library(caffe STATIC src/caffe/numeric_check.cpp)
+add_library(caffe STATIC
+  src/caffe/backend.cpp
+  src/caffe/numeric_check.cpp)
 add_library(Caffe::caffe ALIAS caffe)
 target_compile_features(caffe PUBLIC cxx_std_17)
 target_include_directories(caffe
@@ -55,6 +57,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(numeric_check_test PRIVATE caffe)
   add_test(NAME numeric_check COMMAND numeric_check_test)
 
+  add_executable(backend_registry_test tests/backend_registry_test.cpp)
+  target_compile_features(backend_registry_test PRIVATE cxx_std_17)
+  target_link_libraries(backend_registry_test PRIVATE caffe)
+  add_test(NAME backend_registry COMMAND backend_registry_test)
+
   add_test(
     NAME cli_version
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_version_test.sh
@@ -74,6 +81,7 @@ install(TARGETS caffe caffe_cli
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES
+  include/caffe/backend.hpp
   include/caffe/blob.hpp
   include/caffe/numeric_check.hpp
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/caffe)
