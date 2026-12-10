@@ -94,6 +94,12 @@ int main() {
   }
 
   try {
+    (void)caffe::Net({"", {"value"}, {}, {"value"}});
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+
+  try {
     (void)caffe::Net(
         {"invalid", {"left", "right"},
          {{"mystery", "Unknown", {"left", "right"}, {"output"}}},
