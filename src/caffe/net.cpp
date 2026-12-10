@@ -32,12 +32,14 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
                                   layer.name);
     }
     if (layer.type != "Add" && layer.type != "Linear" &&
-        layer.type != "MeanSquaredError") {
+        layer.type != "MeanSquaredError" && layer.type != "GELU") {
       throw std::invalid_argument("Net does not support layer type: " +
                                   layer.type);
     }
-    if (layer.bottom.size() != 2) {
-      throw std::invalid_argument("Net layers require exactly two inputs");
+    const std::size_t required_inputs = layer.type == "GELU" ? 1 : 2;
+    if (layer.bottom.size() != required_inputs) {
+      throw std::invalid_argument("Net layer has the wrong number of inputs: " +
+                                  layer.name);
     }
     if (layer.top.size() != 1) {
       throw std::invalid_argument("Net layers require exactly one output");
@@ -158,6 +160,13 @@ std::map<std::string, Blob> Net::backward(
       continue;
     }
 
+    if (layer->type == "GELU") {
+      accumulate(layer->bottom[0],
+                 GeluLayer().backward(context, blobs.at(layer->bottom[0]),
+                                      output_gradient->second));
+      continue;
+    }
+
     std::pair<Blob, Blob> input_gradients = [&]() {
       if (layer->type == "Add") {
         return AddLayer().backward(output_gradient->second);
@@ -248,6 +257,9 @@ std::map<std::string, Blob> Net::execute(
       if (layer.type == "Linear") {
         return LinearLayer().forward(context, blobs.at(layer.bottom[0]),
                                      blobs.at(layer.bottom[1]));
+      }
+      if (layer.type == "GELU") {
+        return GeluLayer().forward(context, blobs.at(layer.bottom[0]));
       }
       if (layer.type == "MeanSquaredError") {
         return MeanSquaredErrorLayer().forward(
