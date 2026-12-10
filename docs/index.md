@@ -8,7 +8,7 @@ This fork is rebuilding [BVLC Caffe](https://github.com/BVLC/caffe) around its r
 
 ## Current verified surface
 
-The repository-root CMake project currently builds a small native library, focused `Blob` and numerical-check tests, install/package metadata, and an optional CUDA 12 prerequisite probe. The CUDA probe executes allocation, a custom kernel, and cuBLAS FP32/BF16 matrix multiplication without CPU fallback.
+The repository-root CMake project currently builds a small native library, focused native tests, install/package metadata, and an optional CUDA 12 prerequisite probe. The native `caffe inspect GRAPH.json` command validates a strict schema-v1 graph and prints its named inputs, ordered layers, and outputs. The CUDA probe executes allocation, a custom kernel, and cuBLAS FP32/BF16 matrix multiplication without CPU fallback.
 
 Everything else in the architecture plan remains planned work until its real acceptance command has run. Tiny fixtures and prerequisite probes are not evidence of pretrained-model or training support.
 

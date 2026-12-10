@@ -113,6 +113,12 @@ if(CAFFE_BUILD_TESTS)
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_version_test.sh
             $<TARGET_FILE:caffe_cli> ${PROJECT_VERSION})
 
+  add_test(
+    NAME cli_inspect
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_inspect_test.sh
+            $<TARGET_FILE:caffe_cli>
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/add_graph.json)
+
   if(CAFFE_ENABLE_CUDA)
     add_executable(cuda_backend_test tests/cuda_backend_test.cpp)
     target_compile_features(cuda_backend_test PRIVATE cxx_std_17)

@@ -31,6 +31,9 @@ class Net {
 
   static Net from_json(std::string_view json);
 
+  const NetDefinition& definition() const & noexcept { return definition_; }
+  const NetDefinition& definition() const && = delete;
+
   std::map<std::string, Blob> forward(
       const ExecutionContext& context,
       const std::map<std::string, Blob>& inputs) const;
