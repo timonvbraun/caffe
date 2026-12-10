@@ -73,6 +73,7 @@ models/*
 
 # build, distribute, and bins (+ python proto bindings)
 build
+build-modern
 .build_debug/*
 .build_release/*
 distribute/*
