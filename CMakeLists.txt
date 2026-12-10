@@ -91,6 +91,13 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(mean_squared_error_layer_test PRIVATE caffe)
   add_test(NAME mean_squared_error_layer COMMAND mean_squared_error_layer_test)
 
+  add_executable(mean_squared_error_backward_test
+    tests/mean_squared_error_backward_test.cpp)
+  target_compile_features(mean_squared_error_backward_test PRIVATE cxx_std_17)
+  target_link_libraries(mean_squared_error_backward_test PRIVATE caffe)
+  add_test(NAME mean_squared_error_backward_cpu
+    COMMAND mean_squared_error_backward_test)
+
   add_executable(net_test tests/net_test.cpp)
   target_compile_features(net_test PRIVATE cxx_std_17)
   target_link_libraries(net_test PRIVATE caffe)
@@ -138,6 +145,9 @@ if(CAFFE_BUILD_TESTS)
     target_compile_features(cuda_backend_test PRIVATE cxx_std_17)
     target_link_libraries(cuda_backend_test PRIVATE caffe)
     add_test(NAME cuda_backend COMMAND cuda_backend_test)
+
+    add_test(NAME mean_squared_error_backward_cuda
+      COMMAND mean_squared_error_backward_test --cuda)
 
     add_test(NAME net_json_cuda COMMAND net_json_test --cuda)
 

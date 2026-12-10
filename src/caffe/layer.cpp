@@ -121,4 +121,47 @@ Blob MeanSquaredErrorLayer::forward(const ExecutionContext& context,
   return output;
 }
 
+std::pair<Blob, Blob> MeanSquaredErrorLayer::backward(
+    const ExecutionContext& context, const Blob& prediction, const Blob& target,
+    const Blob& loss_gradient) const {
+  if (prediction.dtype() != DType::kFloat32 ||
+      target.dtype() != DType::kFloat32 ||
+      loss_gradient.dtype() != DType::kFloat32) {
+    throw std::invalid_argument("MeanSquaredError backward v1 requires FP32 inputs");
+  }
+  if (prediction.shape() != target.shape() ||
+      prediction.element_count() == 0 || !loss_gradient.shape().empty()) {
+    throw std::invalid_argument(
+        "MeanSquaredError backward requires matching nonempty inputs and a scalar gradient");
+  }
+  if (!prediction.is_contiguous() || !target.is_contiguous() ||
+      !loss_gradient.is_contiguous()) {
+    throw std::invalid_argument(
+        "MeanSquaredError backward inputs must be contiguous");
+  }
+  if (prediction.device() != context.device() ||
+      target.device() != context.device() ||
+      loss_gradient.device() != context.device()) {
+    throw std::invalid_argument(
+        "MeanSquaredError backward inputs must be on the execution device");
+  }
+
+  Blob prediction_gradient = Blob::allocate(
+      context.backend(), context.device(), DType::kFloat32, prediction.shape());
+  Blob target_gradient = Blob::allocate(
+      context.backend(), context.device(), DType::kFloat32, target.shape());
+  const KernelRequest request{
+      "MeanSquaredErrorBackward",
+      1,
+      DType::kFloat32,
+      {prediction.shape(), target.shape(), loss_gradient.shape()},
+      {prediction.shape(), target.shape()},
+      context.device(),
+      ExecutionMode::kTraining,
+      true};
+  context.execute(request, {&prediction, &target, &loss_gradient},
+                  {&prediction_gradient, &target_gradient});
+  return {std::move(prediction_gradient), std::move(target_gradient)};
+}
+
 }  // namespace caffe

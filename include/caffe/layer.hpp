@@ -4,6 +4,7 @@
 #include "caffe/backend.hpp"
 
 #include <memory>
+#include <utility>
 
 namespace caffe {
 
@@ -38,6 +39,9 @@ class MeanSquaredErrorLayer {
  public:
   Blob forward(const ExecutionContext& context, const Blob& prediction,
                const Blob& target) const;
+  std::pair<Blob, Blob> backward(const ExecutionContext& context,
+                                 const Blob& prediction, const Blob& target,
+                                 const Blob& loss_gradient) const;
 };
 
 }  // namespace caffe

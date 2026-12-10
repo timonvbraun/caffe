@@ -167,6 +167,66 @@ class CpuMeanSquaredErrorKernel final : public PreparedKernel {
   KernelRequest request_;
 };
 
+class CpuMeanSquaredErrorBackwardKernel final : public PreparedKernel {
+ public:
+  explicit CpuMeanSquaredErrorBackwardKernel(KernelRequest request)
+      : request_(std::move(request)) {}
+
+  std::uint64_t workspace_size() const override { return 0; }
+
+  void execute(const std::vector<const Blob*>& inputs,
+               const std::vector<Blob*>& outputs, void* workspace) override {
+    if (workspace != nullptr || inputs.size() != 3 || outputs.size() != 2 ||
+        inputs[0] == nullptr || inputs[1] == nullptr || inputs[2] == nullptr ||
+        outputs[0] == nullptr || outputs[1] == nullptr) {
+      throw std::invalid_argument(
+          "MeanSquaredErrorBackward v1 received invalid execution arguments");
+    }
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+      require_blob(*inputs[index], request_.input_shapes[index]);
+    }
+    for (std::size_t index = 0; index < outputs.size(); ++index) {
+      require_blob(*outputs[index], request_.output_shapes[index]);
+    }
+    for (const Blob* input : inputs) {
+      for (const Blob* output : outputs) {
+        if (storage_ranges_overlap(*input, *output)) {
+          throw std::invalid_argument(
+              "MeanSquaredErrorBackward v1 input and output storage overlap");
+        }
+      }
+    }
+    if (storage_ranges_overlap(*outputs[0], *outputs[1])) {
+      throw std::invalid_argument(
+          "MeanSquaredErrorBackward v1 output storage overlaps");
+    }
+    const auto* prediction = static_cast<const float*>(inputs[0]->cpu_data());
+    const auto* target = static_cast<const float*>(inputs[1]->cpu_data());
+    const float upstream = static_cast<const float*>(inputs[2]->cpu_data())[0];
+    auto* prediction_gradient =
+        static_cast<float*>(outputs[0]->mutable_cpu_data());
+    auto* target_gradient = static_cast<float*>(outputs[1]->mutable_cpu_data());
+    const float scale =
+        2.0F * upstream / static_cast<float>(inputs[0]->element_count());
+    for (std::uint64_t index = 0; index < inputs[0]->element_count(); ++index) {
+      prediction_gradient[index] = scale * (prediction[index] - target[index]);
+      target_gradient[index] = -prediction_gradient[index];
+    }
+  }
+
+ private:
+  void require_blob(const Blob& blob,
+                    const std::vector<std::int64_t>& shape) const {
+    if (blob.dtype() != request_.dtype || blob.shape() != shape ||
+        blob.device() != request_.device || !blob.is_contiguous()) {
+      throw std::invalid_argument(
+          "MeanSquaredErrorBackward v1 Blob does not match prepared request");
+    }
+  }
+
+  KernelRequest request_;
+};
+
 class CpuBackend final : public Backend {
  public:
   BackendCapabilities capabilities() const override {
@@ -211,19 +271,21 @@ class CpuBackend final : public Backend {
       const KernelRequest& request) override {
     require_cpu(request.device);
     if (request.version != 1 || request.dtype != DType::kFloat32 ||
-        request.mode != ExecutionMode::kInference || !request.deterministic) {
+        !request.deterministic) {
       throw std::invalid_argument("CPU backend does not support kernel request");
     }
     if (has_negative_extent(request)) {
       throw std::invalid_argument("CPU kernel shapes must be nonnegative");
     }
-    if (request.operation == "Add" && request.input_shapes.size() == 2 &&
+    if (request.mode == ExecutionMode::kInference &&
+        request.operation == "Add" && request.input_shapes.size() == 2 &&
         request.output_shapes.size() == 1 &&
         request.input_shapes[0] == request.input_shapes[1] &&
         request.input_shapes[0] == request.output_shapes[0]) {
       return std::make_unique<CpuAddKernel>(request);
     }
-    if (request.operation == "Linear" && request.input_shapes.size() == 2 &&
+    if (request.mode == ExecutionMode::kInference &&
+        request.operation == "Linear" && request.input_shapes.size() == 2 &&
         request.output_shapes.size() == 1 &&
         !request.input_shapes[0].empty() && request.input_shapes[1].size() == 2 &&
         request.input_shapes[0].back() == request.input_shapes[1][1] &&
@@ -234,7 +296,8 @@ class CpuBackend final : public Backend {
         return std::make_unique<CpuLinearKernel>(request);
       }
     }
-    if (request.operation == "MeanSquaredError" &&
+    if (request.mode == ExecutionMode::kInference &&
+        request.operation == "MeanSquaredError" &&
         request.input_shapes.size() == 2 && request.output_shapes.size() == 1 &&
         request.input_shapes[0] == request.input_shapes[1] &&
         request.output_shapes[0].empty()) {
@@ -245,6 +308,21 @@ class CpuBackend final : public Backend {
         }
       }
       return std::make_unique<CpuMeanSquaredErrorKernel>(request);
+    }
+    if (request.mode == ExecutionMode::kTraining &&
+        request.operation == "MeanSquaredErrorBackward" &&
+        request.input_shapes.size() == 3 && request.output_shapes.size() == 2 &&
+        request.input_shapes[0] == request.input_shapes[1] &&
+        request.input_shapes[2].empty() &&
+        request.output_shapes[0] == request.input_shapes[0] &&
+        request.output_shapes[1] == request.input_shapes[1]) {
+      for (const std::int64_t extent : request.input_shapes[0]) {
+        if (extent == 0) {
+          throw std::invalid_argument(
+              "MeanSquaredErrorBackward v1 requires nonempty inputs");
+        }
+      }
+      return std::make_unique<CpuMeanSquaredErrorBackwardKernel>(request);
     }
     throw std::invalid_argument("CPU backend does not support kernel request");
   }
