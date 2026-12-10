@@ -12,7 +12,12 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
   if (available.size() != definition_.inputs.size()) {
     throw std::invalid_argument("Net input names must be unique");
   }
+  std::set<std::string> layer_names;
   for (const LayerDefinition& layer : definition_.layers) {
+    if (!layer_names.insert(layer.name).second) {
+      throw std::invalid_argument("Net layer names must be unique: " +
+                                  layer.name);
+    }
     if (layer.type != "Add" && layer.type != "Linear" &&
         layer.type != "MeanSquaredError") {
       throw std::invalid_argument("Net does not support layer type: " +
