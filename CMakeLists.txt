@@ -145,6 +145,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(net_gelu_test PRIVATE caffe)
   add_test(NAME net_gelu_cpu COMMAND net_gelu_test)
 
+  add_executable(net_embedding_test tests/net_embedding_test.cpp)
+  target_compile_features(net_embedding_test PRIVATE cxx_std_17)
+  target_link_libraries(net_embedding_test PRIVATE caffe)
+  add_test(NAME net_embedding_cpu COMMAND net_embedding_test)
+
   add_executable(adamw_test tests/adamw_test.cpp)
   target_compile_features(adamw_test PRIVATE cxx_std_17)
   target_link_libraries(adamw_test PRIVATE caffe)
@@ -218,6 +223,8 @@ if(CAFFE_BUILD_TESTS)
     add_test(NAME net_backward_cuda COMMAND net_backward_test --cuda)
 
     add_test(NAME net_gelu_cuda COMMAND net_gelu_test --cuda)
+
+    add_test(NAME net_embedding_cuda COMMAND net_embedding_test --cuda)
 
     add_test(NAME adamw_cuda COMMAND adamw_test --cuda)
 

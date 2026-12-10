@@ -32,7 +32,8 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
                                   layer.name);
     }
     if (layer.type != "Add" && layer.type != "Linear" &&
-        layer.type != "MeanSquaredError" && layer.type != "GELU") {
+        layer.type != "Embedding" && layer.type != "MeanSquaredError" &&
+        layer.type != "GELU") {
       throw std::invalid_argument("Net does not support layer type: " +
                                   layer.type);
     }
@@ -166,6 +167,13 @@ std::map<std::string, Blob> Net::backward(
                                       output_gradient->second));
       continue;
     }
+    if (layer->type == "Embedding") {
+      accumulate(layer->bottom[1],
+                 EmbeddingLayer().backward(
+                     context, blobs.at(layer->bottom[0]),
+                     blobs.at(layer->bottom[1]), output_gradient->second));
+      continue;
+    }
 
     std::pair<Blob, Blob> input_gradients = [&]() {
       if (layer->type == "Add") {
@@ -257,6 +265,10 @@ std::map<std::string, Blob> Net::execute(
       if (layer.type == "Linear") {
         return LinearLayer().forward(context, blobs.at(layer.bottom[0]),
                                      blobs.at(layer.bottom[1]));
+      }
+      if (layer.type == "Embedding") {
+        return EmbeddingLayer().forward(context, blobs.at(layer.bottom[0]),
+                                        blobs.at(layer.bottom[1]));
       }
       if (layer.type == "GELU") {
         return GeluLayer().forward(context, blobs.at(layer.bottom[0]));
