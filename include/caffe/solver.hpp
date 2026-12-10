@@ -53,6 +53,7 @@ class AdamW {
 struct SolverOptions {
   std::string loss_blob;
   AdamWOptions optimizer;
+  std::optional<float> max_gradient_norm;
 };
 
 struct SolverParameterState {
@@ -63,6 +64,7 @@ struct SolverParameterState {
 
 struct SolverState {
   AdamWOptions optimizer{};
+  std::optional<float> max_gradient_norm;
   std::uint64_t iteration = 0;
   std::map<std::string, SolverParameterState> parameters;
 };
@@ -86,6 +88,7 @@ class Solver {
   std::map<std::string, Blob> parameters_;
   std::map<std::string, std::unique_ptr<AdamW>> optimizers_;
   AdamWOptions optimizer_options_;
+  std::optional<float> max_gradient_norm_;
   std::string loss_blob_;
   std::uint64_t iteration_ = 0;
 };

@@ -155,9 +155,15 @@ Solver::Solver(Net net, ExecutionContext context,
       context_(std::move(context)),
       parameters_(std::move(parameters)),
       optimizer_options_(options.optimizer),
+      max_gradient_norm_(options.max_gradient_norm),
       loss_blob_(std::move(options.loss_blob)) {
   if (parameters_.empty()) {
     throw std::invalid_argument("Solver requires at least one parameter");
+  }
+  if (max_gradient_norm_ &&
+      (!std::isfinite(*max_gradient_norm_) || *max_gradient_norm_ <= 0.0F)) {
+    throw std::invalid_argument(
+        "Solver maximum gradient norm must be finite and positive");
   }
   const auto& definition = net_.definition();
   if (definition.outputs.size() != 1 || definition.outputs[0] != loss_blob_) {
@@ -216,7 +222,7 @@ Blob Solver::step(const std::map<std::string, Blob>& batch) {
   Blob loss_seed = Blob::allocate(context_.backend(), context_.device(),
                                   DType::kFloat32, {});
   loss_seed.copy_from(host_seed);
-  const std::map<std::string, Blob> gradients =
+  std::map<std::string, Blob> gradients =
       net_.backward(context_, inputs, {{loss_blob_, loss_seed}});
   for (const auto& parameter : parameters_) {
     const auto gradient = gradients.find(parameter.first);
@@ -230,6 +236,40 @@ Blob Solver::step(const std::map<std::string, Blob>& batch) {
           parameter.first);
     }
   }
+  if (max_gradient_norm_) {
+    double squared_norm = 0.0;
+    std::map<std::string, Blob> host_gradients;
+    for (const auto& parameter : parameters_) {
+      const Blob& gradient = gradients.at(parameter.first);
+      Blob host = Blob::allocate_cpu(DType::kFloat32, gradient.shape());
+      host.copy_from(gradient);
+      const auto* values = static_cast<const float*>(host.cpu_data());
+      for (std::uint64_t index = 0; index < host.element_count(); ++index) {
+        const double value = values[index];
+        squared_norm += value * value;
+      }
+      host_gradients.emplace(parameter.first, std::move(host));
+    }
+    if (!std::isfinite(squared_norm)) {
+      throw std::runtime_error("Solver gradient norm is not finite");
+    }
+    const double norm = std::sqrt(squared_norm);
+    if (norm > static_cast<double>(*max_gradient_norm_)) {
+      const float scale =
+          static_cast<float>(static_cast<double>(*max_gradient_norm_) / norm);
+      for (const auto& parameter : parameters_) {
+        Blob& host = host_gradients.at(parameter.first);
+        auto* values = static_cast<float*>(host.mutable_cpu_data());
+        for (std::uint64_t index = 0; index < host.element_count(); ++index) {
+          values[index] *= scale;
+        }
+        Blob clipped = Blob::allocate(context_.backend(), context_.device(),
+                                      DType::kFloat32, host.shape());
+        clipped.copy_from(host);
+        gradients.insert_or_assign(parameter.first, std::move(clipped));
+      }
+    }
+  }
   for (auto& parameter : parameters_) {
     optimizers_.at(parameter.first)
         ->step(context_, parameter.second, gradients.at(parameter.first));
@@ -241,6 +281,7 @@ Blob Solver::step(const std::map<std::string, Blob>& batch) {
 SolverState Solver::state() const {
   SolverState result;
   result.optimizer = optimizer_options_;
+  result.max_gradient_norm = max_gradient_norm_;
   result.iteration = iteration_;
   for (const auto& parameter : parameters_) {
     SolverParameterState parameter_state;
@@ -267,9 +308,10 @@ void Solver::load_state(const SolverState& state) {
       state.optimizer.beta1 != optimizer_options_.beta1 ||
       state.optimizer.beta2 != optimizer_options_.beta2 ||
       state.optimizer.epsilon != optimizer_options_.epsilon ||
-      state.optimizer.weight_decay != optimizer_options_.weight_decay) {
+      state.optimizer.weight_decay != optimizer_options_.weight_decay ||
+      state.max_gradient_norm != max_gradient_norm_) {
     throw std::invalid_argument(
-        "Solver state optimizer options do not match the Solver");
+        "Solver state options do not match the Solver");
   }
   if (state.parameters.size() != parameters_.size()) {
     throw std::invalid_argument(

@@ -210,5 +210,24 @@ int main(int argc, char** argv) {
     return EXIT_FAILURE;
   }
 
+  caffe::Blob clipped_weight = make_blob(backend, device, {1, 1}, {0.0F});
+  caffe::Solver clipped_solver(
+      caffe::Net({"clipped_regression",
+                  {"x", "weight", "target"},
+                  {{"project", "Linear", {"x", "weight"}, {"prediction"}},
+                   {"loss", "MeanSquaredError", {"prediction", "target"},
+                    {"loss"}}},
+                  {"loss"}}),
+      context, {{"weight", clipped_weight}},
+      {"loss", {0.1F, 0.0F, 0.0F, 1.0F, 0.0F}, 2.0F});
+  const std::map<std::string, caffe::Blob> clipping_batch{
+      {"x", make_blob(backend, device, {1, 1}, {1.0F})},
+      {"target", make_blob(backend, device, {1, 1}, {10.0F})}};
+  (void)clipped_solver.step(clipping_batch);
+  if (std::fabs(scalar(clipped_solver.parameter("weight")) -
+                (2.0F / 3.0F * 0.1F)) > 1.0e-6F) {
+    return EXIT_FAILURE;
+  }
+
   return EXIT_SUCCESS;
 }
