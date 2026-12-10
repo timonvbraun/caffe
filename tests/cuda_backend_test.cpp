@@ -55,6 +55,40 @@ int main() {
     return EXIT_FAILURE;
   }
 
+  caffe::Blob host_source = caffe::Blob::allocate_cpu(
+      caffe::DType::kUInt8, {static_cast<std::int64_t>(source.size())});
+  auto* host_source_data =
+      static_cast<std::uint8_t*>(host_source.mutable_cpu_data());
+  for (std::size_t index = 0; index < source.size(); ++index) {
+    host_source_data[index] = source[index];
+  }
+  caffe::Blob copied_device_blob = caffe::Blob::allocate(
+      blob_backend, gpu, caffe::DType::kUInt8,
+      {static_cast<std::int64_t>(source.size())});
+  copied_device_blob.copy_from(host_source);
+  copied_device_blob.copy_from(copied_device_blob);
+  caffe::Blob overlapping_device_owner = caffe::Blob::allocate(
+      blob_backend, gpu, caffe::DType::kUInt8, {8});
+  caffe::Blob overlapping_device_source =
+      overlapping_device_owner.slice({0}, {6});
+  caffe::Blob overlapping_device_destination =
+      overlapping_device_owner.slice({2}, {6});
+  try {
+    overlapping_device_destination.copy_from(overlapping_device_source);
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+  caffe::Blob host_destination = caffe::Blob::allocate_cpu(
+      caffe::DType::kUInt8, {static_cast<std::int64_t>(source.size())});
+  host_destination.copy_from(copied_device_blob);
+  const auto* host_destination_data =
+      static_cast<const std::uint8_t*>(host_destination.cpu_data());
+  for (std::size_t index = 0; index < source.size(); ++index) {
+    if (host_destination_data[index] != source[index]) {
+      return EXIT_FAILURE;
+    }
+  }
+
   try {
     const caffe::Device invalid_gpu{caffe::DeviceType::kCuda, -1};
     cuda.copy(nullptr, invalid_gpu, nullptr, cpu, 0);

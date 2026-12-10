@@ -68,6 +68,57 @@ int main() {
     return EXIT_FAILURE;
   }
 
+  caffe::Blob copy_source =
+      caffe::Blob::allocate_cpu(caffe::DType::kUInt8, {4});
+  auto* copy_source_data =
+      static_cast<std::uint8_t*>(copy_source.mutable_cpu_data());
+  copy_source_data[0] = 3;
+  copy_source_data[1] = 1;
+  copy_source_data[2] = 4;
+  copy_source_data[3] = 1;
+  caffe::Blob copy_destination =
+      caffe::Blob::allocate_cpu(caffe::DType::kUInt8, {4});
+  copy_destination.copy_from(copy_source);
+  const auto* copy_destination_data =
+      static_cast<const std::uint8_t*>(copy_destination.cpu_data());
+  if (copy_destination_data[0] != 3 || copy_destination_data[1] != 1 ||
+      copy_destination_data[2] != 4 || copy_destination_data[3] != 1) {
+    return EXIT_FAILURE;
+  }
+  copy_destination.copy_from(copy_destination);
+  if (copy_destination_data[0] != 3 || copy_destination_data[1] != 1 ||
+      copy_destination_data[2] != 4 || copy_destination_data[3] != 1) {
+    return EXIT_FAILURE;
+  }
+  caffe::Blob overlapping_owner =
+      caffe::Blob::allocate_cpu(caffe::DType::kUInt8, {8});
+  caffe::Blob overlapping_source = overlapping_owner.slice({0}, {6});
+  caffe::Blob overlapping_destination = overlapping_owner.slice({2}, {6});
+  try {
+    overlapping_destination.copy_from(overlapping_source);
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+  for (const caffe::Blob& incompatible :
+       {caffe::Blob::allocate_cpu(caffe::DType::kUInt8, {2, 2}),
+        caffe::Blob::allocate_cpu(caffe::DType::kInt32, {4})}) {
+    try {
+      copy_destination.copy_from(incompatible);
+      return EXIT_FAILURE;
+    } catch (const std::invalid_argument&) {
+    }
+  }
+  const caffe::Blob strided_owner =
+      caffe::Blob::allocate_cpu(caffe::DType::kUInt8, {2, 3});
+  const caffe::Blob strided_source = strided_owner.slice({0, 1}, {2, 2});
+  caffe::Blob strided_destination =
+      caffe::Blob::allocate_cpu(caffe::DType::kUInt8, {2, 2});
+  try {
+    strided_destination.copy_from(strided_source);
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+
   const caffe::Blob allocated = caffe::Blob::allocate_cpu(
       caffe::DType::kUInt8, {2, 3});
   caffe::Blob empty_boundary = allocated.slice({2, 3}, {0, 0});

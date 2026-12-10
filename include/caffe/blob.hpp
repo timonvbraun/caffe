@@ -108,6 +108,7 @@ class Blob {
   const void* data(Device device) const;
   void* mutable_cpu_data();
   const void* cpu_data() const;
+  void copy_from(const Blob& source);
 
   DType dtype() const { return dtype_; }
   const std::vector<std::int64_t>& shape() const { return shape_; }

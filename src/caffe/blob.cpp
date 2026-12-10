@@ -71,4 +71,38 @@ const void* Blob::cpu_data() const {
   return data({DeviceType::kCpu, 0});
 }
 
+void Blob::copy_from(const Blob& source) {
+  if (dtype_ != source.dtype_ || shape_ != source.shape_) {
+    throw std::invalid_argument(
+        "Blob copy requires matching dtype and shape");
+  }
+  if (!is_contiguous() || !source.is_contiguous()) {
+    throw std::invalid_argument("Blob copy requires contiguous storage");
+  }
+  if (!storage_) {
+    throw std::logic_error("Destination Blob has no storage");
+  }
+  if (source.storage_ && storage_ == source.storage_) {
+    if (storage_offset_ == source.storage_offset_) {
+      return;
+    }
+    const std::uint64_t offset_distance =
+        storage_offset_ > source.storage_offset_
+            ? storage_offset_ - source.storage_offset_
+            : source.storage_offset_ - storage_offset_;
+    if (offset_distance < element_count_) {
+      throw std::invalid_argument("Blob copy storage ranges overlap");
+    }
+  }
+  void* destination_data = mutable_data(device_);
+  const void* source_data = source.data(source.device_);
+  Backend* transfer_backend = storage_->backend.get();
+  if (device_.type == DeviceType::kCpu &&
+      source.device_.type != DeviceType::kCpu) {
+    transfer_backend = source.storage_->backend.get();
+  }
+  transfer_backend->copy(destination_data, device_, source_data,
+                         source.device_, byte_size_);
+}
+
 }  // namespace caffe
