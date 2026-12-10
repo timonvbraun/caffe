@@ -114,6 +114,10 @@ std::map<std::string, Blob> Net::inspect(
     const ExecutionContext& context,
     const std::map<std::string, Blob>& inputs,
     const std::vector<std::string>& blob_names) const {
+  const std::set<std::string> unique_names(blob_names.begin(), blob_names.end());
+  if (unique_names.size() != blob_names.size()) {
+    throw std::invalid_argument("Net inspection blob names must be unique");
+  }
   const std::map<std::string, Blob> blobs = execute(context, inputs);
   std::map<std::string, Blob> inspected;
   for (const std::string& name : blob_names) {
