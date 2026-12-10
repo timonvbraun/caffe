@@ -13,6 +13,7 @@ add_library(caffe STATIC
   src/caffe/backend.cpp
   src/caffe/blob.cpp
   src/caffe/layer.cpp
+  src/caffe/net.cpp
   src/caffe/numeric_check.cpp)
 add_library(Caffe::caffe ALIAS caffe)
 target_compile_features(caffe PUBLIC cxx_std_17)
@@ -89,6 +90,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(mean_squared_error_layer_test PRIVATE caffe)
   add_test(NAME mean_squared_error_layer COMMAND mean_squared_error_layer_test)
 
+  add_executable(net_test tests/net_test.cpp)
+  target_compile_features(net_test PRIVATE cxx_std_17)
+  target_link_libraries(net_test PRIVATE caffe)
+  add_test(NAME net COMMAND net_test)
+
   if(NOT CAFFE_ENABLE_CUDA)
     add_executable(cuda_backend_stub_test tests/cuda_backend_stub_test.cpp)
     target_compile_features(cuda_backend_stub_test PRIVATE cxx_std_17)
@@ -123,6 +129,7 @@ install(FILES
   include/caffe/backend.hpp
   include/caffe/blob.hpp
   include/caffe/layer.hpp
+  include/caffe/net.hpp
   include/caffe/numeric_check.hpp
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/caffe)
 install(EXPORT CaffeTargets

@@ -1,0 +1,65 @@
+#include "caffe/net.hpp"
+
+#include <set>
+#include <stdexcept>
+#include <utility>
+
+namespace caffe {
+
+Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
+  std::set<std::string> available(definition_.inputs.begin(),
+                                  definition_.inputs.end());
+  if (available.size() != definition_.inputs.size()) {
+    throw std::invalid_argument("Net input names must be unique");
+  }
+  for (const LayerDefinition& layer : definition_.layers) {
+    for (const std::string& bottom : layer.bottom) {
+      if (available.count(bottom) == 0) {
+        throw std::invalid_argument("Net layer references an unknown bottom: " +
+                                    bottom);
+      }
+    }
+    available.insert(layer.top.begin(), layer.top.end());
+  }
+  std::set<std::string> outputs;
+  for (const std::string& output : definition_.outputs) {
+    if (!outputs.insert(output).second) {
+      throw std::invalid_argument("Net output names must be unique");
+    }
+    if (available.count(output) == 0) {
+      throw std::invalid_argument("Net references an unknown output: " + output);
+    }
+  }
+}
+
+std::map<std::string, Blob> Net::forward(
+    const ExecutionContext& context,
+    const std::map<std::string, Blob>& inputs) const {
+  if (inputs.size() != definition_.inputs.size()) {
+    throw std::invalid_argument("Net inputs do not match its definition");
+  }
+  for (const std::string& name : definition_.inputs) {
+    if (inputs.count(name) == 0) {
+      throw std::invalid_argument("Net is missing required input: " + name);
+    }
+  }
+
+  std::map<std::string, Blob> blobs = inputs;
+  for (const LayerDefinition& layer : definition_.layers) {
+    if (layer.type != "Add" || layer.bottom.size() != 2 ||
+        layer.top.size() != 1) {
+      throw std::invalid_argument("Net supports only two-input Add layers");
+    }
+    Blob output = AddLayer().forward(context, blobs.at(layer.bottom[0]),
+                                     blobs.at(layer.bottom[1]));
+    blobs.insert_or_assign(layer.top[0], std::move(output));
+  }
+
+  std::map<std::string, Blob> outputs;
+  for (const std::string& name : definition_.outputs) {
+    outputs.emplace(name, blobs.at(name));
+  }
+  return outputs;
+}
+
+}  // namespace caffe
