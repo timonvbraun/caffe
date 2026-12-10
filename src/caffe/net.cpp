@@ -57,6 +57,9 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
     }
   }
   std::set<std::string> outputs;
+  if (definition_.outputs.empty()) {
+    throw std::invalid_argument("Net must have at least one output");
+  }
   for (const std::string& output : definition_.outputs) {
     if (!outputs.insert(output).second) {
       throw std::invalid_argument("Net output names must be unique");
