@@ -59,6 +59,16 @@ Blob AddLayer::forward(const ExecutionContext& context, const Blob& left,
   return output;
 }
 
+std::pair<Blob, Blob> AddLayer::backward(
+    const Blob& output_gradient) const {
+  if (output_gradient.dtype() != DType::kFloat32 ||
+      !output_gradient.is_contiguous()) {
+    throw std::invalid_argument(
+        "Add backward v1 requires a contiguous FP32 gradient");
+  }
+  return {output_gradient, output_gradient};
+}
+
 Blob LinearLayer::forward(const ExecutionContext& context, const Blob& input,
                           const Blob& weight) const {
   if (input.dtype() != DType::kFloat32 || weight.dtype() != DType::kFloat32) {

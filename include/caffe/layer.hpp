@@ -27,6 +27,7 @@ class AddLayer {
  public:
   Blob forward(const ExecutionContext& context, const Blob& left,
                const Blob& right) const;
+  std::pair<Blob, Blob> backward(const Blob& output_gradient) const;
 };
 
 class LinearLayer {

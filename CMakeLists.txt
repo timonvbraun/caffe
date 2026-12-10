@@ -108,6 +108,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(net_test PRIVATE caffe)
   add_test(NAME net COMMAND net_test)
 
+  add_executable(net_backward_test tests/net_backward_test.cpp)
+  target_compile_features(net_backward_test PRIVATE cxx_std_17)
+  target_link_libraries(net_backward_test PRIVATE caffe)
+  add_test(NAME net_backward_cpu COMMAND net_backward_test)
+
   add_executable(net_json_test tests/net_json_test.cpp)
   target_compile_features(net_json_test PRIVATE cxx_std_17)
   target_link_libraries(net_json_test PRIVATE caffe)
@@ -156,6 +161,8 @@ if(CAFFE_BUILD_TESTS)
 
     add_test(NAME linear_backward_cuda
       COMMAND linear_backward_test --cuda)
+
+    add_test(NAME net_backward_cuda COMMAND net_backward_test --cuda)
 
     add_test(NAME net_json_cuda COMMAND net_json_test --cuda)
 

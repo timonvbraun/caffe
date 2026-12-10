@@ -114,6 +114,81 @@ std::map<std::string, Blob> Net::forward(
   return outputs;
 }
 
+std::map<std::string, Blob> Net::backward(
+    const ExecutionContext& context,
+    const std::map<std::string, Blob>& inputs,
+    const std::map<std::string, Blob>& output_gradients) const {
+  if (output_gradients.size() != definition_.outputs.size()) {
+    throw std::invalid_argument(
+        "Net output gradients do not match its definition");
+  }
+  for (const std::string& name : definition_.outputs) {
+    if (output_gradients.count(name) == 0) {
+      throw std::invalid_argument("Net is missing required output gradient: " +
+                                  name);
+    }
+  }
+
+  const std::map<std::string, Blob> blobs = execute(context, inputs);
+  for (const auto& output_gradient : output_gradients) {
+    const Blob& output = blobs.at(output_gradient.first);
+    const Blob& gradient = output_gradient.second;
+    if (gradient.dtype() != output.dtype() ||
+        gradient.shape() != output.shape() ||
+        gradient.device() != output.device() || !gradient.is_contiguous()) {
+      throw std::invalid_argument(
+          "Net output gradient does not match output: " +
+          output_gradient.first);
+    }
+  }
+  std::map<std::string, Blob> gradients = output_gradients;
+  const auto accumulate = [&](const std::string& name, Blob gradient) {
+    const auto existing = gradients.find(name);
+    if (existing == gradients.end()) {
+      gradients.emplace(name, std::move(gradient));
+      return;
+    }
+    existing->second =
+        AddLayer().forward(context, existing->second, gradient);
+  };
+  for (auto layer = definition_.layers.rbegin();
+       layer != definition_.layers.rend(); ++layer) {
+    const auto output_gradient = gradients.find(layer->top[0]);
+    if (output_gradient == gradients.end()) {
+      continue;
+    }
+
+    std::pair<Blob, Blob> input_gradients = [&]() {
+      if (layer->type == "Add") {
+        return AddLayer().backward(output_gradient->second);
+      }
+      if (layer->type == "Linear") {
+        return LinearLayer().backward(
+            context, blobs.at(layer->bottom[0]), blobs.at(layer->bottom[1]),
+            output_gradient->second);
+      }
+      if (layer->type == "MeanSquaredError") {
+        return MeanSquaredErrorLayer().backward(
+            context, blobs.at(layer->bottom[0]), blobs.at(layer->bottom[1]),
+            output_gradient->second);
+      }
+      throw std::invalid_argument("Net cannot differentiate layer type: " +
+                                  layer->type);
+    }();
+    accumulate(layer->bottom[0], std::move(input_gradients.first));
+    accumulate(layer->bottom[1], std::move(input_gradients.second));
+  }
+
+  std::map<std::string, Blob> input_gradients;
+  for (const std::string& name : definition_.inputs) {
+    const auto gradient = gradients.find(name);
+    if (gradient != gradients.end()) {
+      input_gradients.emplace(name, gradient->second);
+    }
+  }
+  return input_gradients;
+}
+
 std::map<std::string, Blob> Net::inspect(
     const ExecutionContext& context,
     const std::map<std::string, Blob>& inputs,

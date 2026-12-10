@@ -49,6 +49,11 @@ class Net {
       const ExecutionContext& context,
       const std::map<std::string, Blob>& inputs) const;
 
+  std::map<std::string, Blob> backward(
+      const ExecutionContext& context,
+      const std::map<std::string, Blob>& inputs,
+      const std::map<std::string, Blob>& output_gradients) const;
+
   std::map<std::string, Blob> inspect(
       const ExecutionContext& context,
       const std::map<std::string, Blob>& inputs,
