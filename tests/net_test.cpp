@@ -129,6 +129,13 @@ int main() {
   }
 
   try {
+    (void)out_of_order_net.inspect(
+        context, {{"left", left}, {"right", right}}, {});
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+
+  try {
     (void)caffe::Net({"invalid", {"left"},
                       {{"sum", "Add", {"left", "missing"}, {"total"}}},
                       {"total"}});
