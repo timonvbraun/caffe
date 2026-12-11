@@ -57,6 +57,8 @@ Synthetic fixtures and tiny weight files are required for tests, but they are no
 - Obtain an independent diff review for logic and security on substantive changes.
 - Commit messages describe executable behavior, not aspirations.
 - Use plain commit subjects. Never add status prefixes such as `[verified]`, `[tested]`, or `[reviewed]`; verification belongs in test output and evidence documents.
+- Progress reports describe what capability now exists that did not exist before, the execution evidence or failure, and the project’s position against the acceptance milestones. Omit routine mechanics such as temporary-file handling, command wrappers, test setup, and commit/push choreography unless one of those mechanics caused a material failure.
+- Do not emit a report for every small commit. Combine related changes into a coherent vertical slice and report the resulting behavior in normal declarative language.
 
 ## Current planning source
 
