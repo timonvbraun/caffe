@@ -63,6 +63,7 @@ endif()
 
 if(CAFFE_BUILD_TESTS)
   enable_testing()
+  find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
 
   add_executable(blob_test tests/blob_test.cpp)
   target_compile_features(blob_test PRIVATE cxx_std_17)
@@ -78,6 +79,12 @@ if(CAFFE_BUILD_TESTS)
   target_compile_features(safetensors_cli_test PRIVATE cxx_std_17)
   add_test(NAME safetensors_cli
     COMMAND safetensors_cli_test $<TARGET_FILE:caffe_cli>)
+
+  add_test(NAME qwen3_converter
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/qwen3_converter_test.py
+            --converter ${CMAKE_CURRENT_SOURCE_DIR}/tools/convert_qwen3.py
+            --caffe $<TARGET_FILE:caffe_cli>)
 
   add_executable(numeric_check_test tests/numeric_check_test.cpp)
   target_compile_features(numeric_check_test PRIVATE cxx_std_17)

@@ -12,11 +12,12 @@ The repository-root CMake project builds a native library, focused native tests,
 
 The native `caffe train tiny-gpt` command has trained the canonical 10.8-million-parameter decoder from random initialization for 2,000 updates on an RTX A4500. The authenticated run records improving held-out loss, finite gradients, updates to every parameter group, exact checkpoint continuation, deterministic generation, throughput, and peak GPU memory. See the linked acceptance evidence for the exact command, hashes, and results.
 
-Pretrained Qwen, Qwen-VL, Gemma, and AlexNet migration remain planned work until their real acceptance commands have run. Tiny fixtures and prerequisite probes are not evidence of pretrained-model support.
+The pinned Qwen3-0.6B checkpoint can be converted offline into a deterministic, schema-validated bundle whose BF16 shards are readable by the native runtime. This is a conversion prerequisite, not an inference support claim. Qwen text generation, Qwen-VL, Gemma, and AlexNet migration remain planned work until their real acceptance commands have run. Tiny fixtures and prerequisite probes are not evidence of pretrained-model support.
 
 ## Documentation
 
 - [Native build and installation](build.html)
+- [Offline model conversion](conversion.html)
 - [Architecture and acceptance plan](architecture.html)
 - [Native CUDA Tiny GPT training evidence](evidence/tiny-gpt-training.html)
 - [Phase 0 CUDA probe evidence](evidence/phase0-cuda-probe.html)
