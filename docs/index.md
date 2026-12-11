@@ -8,14 +8,17 @@ This fork is rebuilding [BVLC Caffe](https://github.com/BVLC/caffe) around its r
 
 ## Current verified surface
 
-The repository-root CMake project currently builds a small native library, focused native tests, install/package metadata, and an optional CUDA 12 prerequisite probe. The native `caffe inspect GRAPH.json` command validates a strict schema-v1 graph and prints its named inputs, ordered layers, and outputs. `caffe run GRAPH.json --input NAME=VALUE,...` executes f32 inputs on the explicitly selected CPU or CUDA backend and prints named outputs; repeatable `--inspect BLOB` options select named intermediate blobs instead. The CUDA probe executes allocation, a custom kernel, and cuBLAS FP32/BF16 matrix multiplication without CPU fallback.
+The repository-root CMake project builds a native library, focused native tests, install/package metadata, and CPU/CUDA backends. The native `caffe inspect GRAPH.json` command validates a strict schema-v1 graph and prints its named inputs, ordered layers, and outputs. `caffe run GRAPH.json --input NAME=VALUE,...` executes f32 inputs on the explicitly selected CPU or CUDA backend and prints named outputs; repeatable `--inspect BLOB` options select named intermediate blobs instead. The CUDA backend executes allocation, custom kernels, and cuBLAS matrix multiplication without CPU fallback.
 
-Everything else in the architecture plan remains planned work until its real acceptance command has run. Tiny fixtures and prerequisite probes are not evidence of pretrained-model or training support.
+The native `caffe train tiny-gpt` command has trained the canonical 10.8-million-parameter decoder from random initialization for 2,000 updates on an RTX A4500. The authenticated run records improving held-out loss, finite gradients, updates to every parameter group, exact checkpoint continuation, deterministic generation, throughput, and peak GPU memory. See the linked acceptance evidence for the exact command, hashes, and results.
+
+Pretrained Qwen, Qwen-VL, Gemma, and AlexNet migration remain planned work until their real acceptance commands have run. Tiny fixtures and prerequisite probes are not evidence of pretrained-model support.
 
 ## Documentation
 
 - [Native build and installation](build.html)
 - [Architecture and acceptance plan](architecture.html)
+- [Native CUDA Tiny GPT training evidence](evidence/tiny-gpt-training.html)
 - [Phase 0 CUDA probe evidence](evidence/phase0-cuda-probe.html)
 - [Repository operating rules](https://github.com/timonvbraun/caffe/blob/master/AGENTS.md)
 - [Contributing](https://github.com/timonvbraun/caffe/blob/master/CONTRIBUTING.md)

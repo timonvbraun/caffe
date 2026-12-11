@@ -257,6 +257,8 @@ Acceptance:
 - Peak VRAM below 18 GiB.
 - Record seed, initial/final losses, tokens/s, wall time, peak memory, and generated token IDs/text.
 
+This target was accepted on the RTX A4500 at source commit `bdf81b974876738d9c281c797e02d6911338695d`; see [the authenticated native CUDA run](evidence/tiny-gpt-training.html).
+
 ## Phases
 
 ### 0. Lock prerequisites
