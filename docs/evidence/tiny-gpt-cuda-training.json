@@ -1,0 +1,17 @@
+{
+  "schema": "caffe.acceptance.tiny-gpt-cuda.v1",
+  "source_commit": "bdf81b974876738d9c281c797e02d6911338695d",
+  "command": "build/cuda/caffe train tiny-gpt --corpus /data/timonbraun/model-cache/caffe-data/tinyshakespeare-370cbcd4.txt --checkpoint /data/timonbraun/model-cache/caffe-data/tiny-gpt-bdf81b974.ckpt --updates 2000 --batch-size 1 --seed 1729 --evaluation-batches 8 --max-new-tokens 64 --backend cuda",
+  "device": "CUDA NVIDIA RTX A4500 (GPU-ee20189e-04d1-0b31-2f7a-f909b9837a41)",
+  "seed": 1729,
+  "initial_loss": 5.52303,
+  "final_loss": 2.36882,
+  "tokens_per_second": 820.845,
+  "peak_gpu_memory_bytes": 614465536,
+  "finite_gradients": true,
+  "parameter_updates": true,
+  "checkpoint_reload_match": true,
+  "generated_sample": "ROMEO:\nThe the the the the the the the the the the the the the the the ",
+  "run_log": "docs/evidence/tiny-gpt-training.md",
+  "run_log_sha256": "09125ce1fd3f960a42774884b376bc754320a6795170895285f42c66390a6b0f"
+}
