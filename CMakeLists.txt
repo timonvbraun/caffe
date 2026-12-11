@@ -133,6 +133,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(linear_backward_test PRIVATE caffe)
   add_test(NAME linear_backward_cpu COMMAND linear_backward_test)
 
+  add_executable(linear_bias_test tests/linear_bias_test.cpp)
+  target_compile_features(linear_bias_test PRIVATE cxx_std_17)
+  target_link_libraries(linear_bias_test PRIVATE caffe)
+  add_test(NAME linear_bias_cpu COMMAND linear_bias_test)
+
   add_executable(mean_squared_error_backward_test
     tests/mean_squared_error_backward_test.cpp)
   target_compile_features(mean_squared_error_backward_test PRIVATE cxx_std_17)
@@ -154,6 +159,11 @@ if(CAFFE_BUILD_TESTS)
   target_compile_features(net_gelu_test PRIVATE cxx_std_17)
   target_link_libraries(net_gelu_test PRIVATE caffe)
   add_test(NAME net_gelu_cpu COMMAND net_gelu_test)
+
+  add_executable(net_linear_bias_test tests/net_linear_bias_test.cpp)
+  target_compile_features(net_linear_bias_test PRIVATE cxx_std_17)
+  target_link_libraries(net_linear_bias_test PRIVATE caffe)
+  add_test(NAME net_linear_bias_cpu COMMAND net_linear_bias_test)
 
   add_executable(net_embedding_test tests/net_embedding_test.cpp)
   target_compile_features(net_embedding_test PRIVATE cxx_std_17)
@@ -236,6 +246,8 @@ if(CAFFE_BUILD_TESTS)
     add_test(NAME linear_backward_cuda
       COMMAND linear_backward_test --cuda)
 
+    add_test(NAME linear_bias_cuda COMMAND linear_bias_test --cuda)
+
     add_test(NAME embedding_layer_cuda COMMAND embedding_layer_test --cuda)
 
     add_test(NAME layer_norm_cuda COMMAND layer_norm_test --cuda)
@@ -254,6 +266,8 @@ if(CAFFE_BUILD_TESTS)
     add_test(NAME net_backward_cuda COMMAND net_backward_test --cuda)
 
     add_test(NAME net_gelu_cuda COMMAND net_gelu_test --cuda)
+
+    add_test(NAME net_linear_bias_cuda COMMAND net_linear_bias_test --cuda)
 
     add_test(NAME net_embedding_cuda COMMAND net_embedding_test --cuda)
 

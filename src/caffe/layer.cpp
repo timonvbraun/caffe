@@ -98,6 +98,39 @@ Blob LinearLayer::forward(const ExecutionContext& context, const Blob& input,
   return output;
 }
 
+Blob LinearLayer::forward(const ExecutionContext& context, const Blob& input,
+                          const Blob& weight, const Blob& bias) const {
+  if (input.dtype() != DType::kFloat32 || weight.dtype() != DType::kFloat32 ||
+      bias.dtype() != DType::kFloat32) {
+    throw std::invalid_argument("Linear v1 requires FP32 inputs");
+  }
+  if (input.shape().empty() || weight.shape().size() != 2 ||
+      input.shape().back() != weight.shape()[1] ||
+      bias.shape() != std::vector<std::int64_t>{weight.shape()[0]}) {
+    throw std::invalid_argument(
+        "Linear input, weight, and bias shapes are incompatible");
+  }
+  if (!input.is_contiguous() || !weight.is_contiguous() ||
+      !bias.is_contiguous()) {
+    throw std::invalid_argument("Linear inputs must be contiguous");
+  }
+  if (input.device() != context.device() || weight.device() != context.device() ||
+      bias.device() != context.device()) {
+    throw std::invalid_argument("Linear inputs must be on the execution device");
+  }
+
+  std::vector<std::int64_t> output_shape = input.shape();
+  output_shape.back() = weight.shape()[0];
+  Blob output = Blob::allocate(context.backend(), context.device(),
+                               DType::kFloat32, output_shape);
+  const KernelRequest request{"Linear", 1, DType::kFloat32,
+                              {input.shape(), weight.shape(), bias.shape()},
+                              {output_shape}, context.device(),
+                              ExecutionMode::kInference, true};
+  context.execute(request, {&input, &weight, &bias}, {&output});
+  return output;
+}
+
 std::pair<Blob, Blob> LinearLayer::backward(
     const ExecutionContext& context, const Blob& input, const Blob& weight,
     const Blob& output_gradient) const {
@@ -142,6 +175,58 @@ std::pair<Blob, Blob> LinearLayer::backward(
   context.execute(request, {&input, &weight, &output_gradient},
                   {&input_gradient, &weight_gradient});
   return {std::move(input_gradient), std::move(weight_gradient)};
+}
+
+LinearGradients LinearLayer::backward(
+    const ExecutionContext& context, const Blob& input, const Blob& weight,
+    const Blob& bias, const Blob& output_gradient) const {
+  if (input.dtype() != DType::kFloat32 || weight.dtype() != DType::kFloat32 ||
+      bias.dtype() != DType::kFloat32 ||
+      output_gradient.dtype() != DType::kFloat32) {
+    throw std::invalid_argument("Linear backward v1 requires FP32 inputs");
+  }
+  if (input.shape().empty() || weight.shape().size() != 2 ||
+      input.shape().back() != weight.shape()[1] ||
+      bias.shape() != std::vector<std::int64_t>{weight.shape()[0]}) {
+    throw std::invalid_argument(
+        "Linear backward input, weight, and bias shapes are incompatible");
+  }
+  std::vector<std::int64_t> expected_gradient_shape = input.shape();
+  expected_gradient_shape.back() = weight.shape()[0];
+  if (output_gradient.shape() != expected_gradient_shape) {
+    throw std::invalid_argument(
+        "Linear backward output gradient shape is incompatible");
+  }
+  if (!input.is_contiguous() || !weight.is_contiguous() ||
+      !bias.is_contiguous() || !output_gradient.is_contiguous()) {
+    throw std::invalid_argument("Linear backward inputs must be contiguous");
+  }
+  if (input.device() != context.device() || weight.device() != context.device() ||
+      bias.device() != context.device() ||
+      output_gradient.device() != context.device()) {
+    throw std::invalid_argument(
+        "Linear backward inputs must be on the execution device");
+  }
+
+  LinearGradients gradients{
+      Blob::allocate(context.backend(), context.device(), DType::kFloat32,
+                     input.shape()),
+      Blob::allocate(context.backend(), context.device(), DType::kFloat32,
+                     weight.shape()),
+      Blob::allocate(context.backend(), context.device(), DType::kFloat32,
+                     bias.shape())};
+  const KernelRequest request{"LinearBackward",
+                              1,
+                              DType::kFloat32,
+                              {input.shape(), weight.shape(), bias.shape(),
+                               output_gradient.shape()},
+                              {input.shape(), weight.shape(), bias.shape()},
+                              context.device(),
+                              ExecutionMode::kTraining,
+                              true};
+  context.execute(request, {&input, &weight, &bias, &output_gradient},
+                  {&gradients.input, &gradients.weight, &gradients.bias});
+  return gradients;
 }
 
 Blob EmbeddingLayer::forward(const ExecutionContext& context,

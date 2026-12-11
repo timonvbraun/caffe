@@ -50,6 +50,9 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
                 layer.type == "CausalSelfAttention")
                    ? 3
                    : 2);
+    const bool valid_input_count =
+        layer.bottom.size() == required_inputs ||
+        (layer.type == "Linear" && layer.bottom.size() == 3);
     if (layer.type == "LayerNorm") {
       if (layer.attrs.size() != 1 || layer.attrs.count("epsilon") == 0) {
         throw std::invalid_argument(
@@ -71,7 +74,7 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
       throw std::invalid_argument("Net layer type does not accept attributes: " +
                                   layer.type);
     }
-    if (layer.bottom.size() != required_inputs) {
+    if (!valid_input_count) {
       throw std::invalid_argument("Net layer has the wrong number of inputs: " +
                                   layer.name);
     }
@@ -248,6 +251,15 @@ std::map<std::string, Blob> Net::backward(
                      blobs.at(layer->bottom[1]), output_gradient->second));
       continue;
     }
+    if (layer->type == "Linear" && layer->bottom.size() == 3) {
+      LinearGradients input_gradients = LinearLayer().backward(
+          context, blobs.at(layer->bottom[0]), blobs.at(layer->bottom[1]),
+          blobs.at(layer->bottom[2]), output_gradient->second);
+      accumulate(layer->bottom[0], std::move(input_gradients.input));
+      accumulate(layer->bottom[1], std::move(input_gradients.weight));
+      accumulate(layer->bottom[2], std::move(input_gradients.bias));
+      continue;
+    }
 
     std::pair<Blob, Blob> input_gradients = [&]() {
       if (layer->type == "Add") {
@@ -337,6 +349,11 @@ std::map<std::string, Blob> Net::execute(
                                   blobs.at(layer.bottom[1]));
       }
       if (layer.type == "Linear") {
+        if (layer.bottom.size() == 3) {
+          return LinearLayer().forward(context, blobs.at(layer.bottom[0]),
+                                       blobs.at(layer.bottom[1]),
+                                       blobs.at(layer.bottom[2]));
+        }
         return LinearLayer().forward(context, blobs.at(layer.bottom[0]),
                                      blobs.at(layer.bottom[1]));
       }

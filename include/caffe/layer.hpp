@@ -30,13 +30,24 @@ class AddLayer {
   std::pair<Blob, Blob> backward(const Blob& output_gradient) const;
 };
 
+struct LinearGradients {
+  Blob input;
+  Blob weight;
+  Blob bias;
+};
+
 class LinearLayer {
  public:
   Blob forward(const ExecutionContext& context, const Blob& input,
                const Blob& weight) const;
+  Blob forward(const ExecutionContext& context, const Blob& input,
+               const Blob& weight, const Blob& bias) const;
   std::pair<Blob, Blob> backward(const ExecutionContext& context,
                                  const Blob& input, const Blob& weight,
                                  const Blob& output_gradient) const;
+  LinearGradients backward(const ExecutionContext& context, const Blob& input,
+                           const Blob& weight, const Blob& bias,
+                           const Blob& output_gradient) const;
 };
 
 class EmbeddingLayer {
