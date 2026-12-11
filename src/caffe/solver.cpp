@@ -402,6 +402,26 @@ Blob Solver::step(const std::map<std::string, Blob>& batch) {
   return loss;
 }
 
+Blob Solver::evaluate(const std::map<std::string, Blob>& batch) const {
+  if (failed_) {
+    throw std::logic_error("Solver is unusable after an optimizer failure");
+  }
+  std::map<std::string, Blob> inputs = batch;
+  for (const auto& parameter : parameters_) {
+    if (!inputs.emplace(parameter.first, parameter.second).second) {
+      throw std::invalid_argument(
+          "Solver batch must not provide a trainable parameter: " +
+          parameter.first);
+    }
+  }
+  Blob loss = net_.forward(context_, inputs).at(loss_blob_);
+  if (loss.dtype() != DType::kFloat32 || !loss.shape().empty() ||
+      loss.device() != context_.device() || !loss.is_contiguous()) {
+    throw std::invalid_argument("Solver loss must be a contiguous scalar f32 Blob");
+  }
+  return loss;
+}
+
 SolverState Solver::state() const {
   if (failed_) {
     throw std::logic_error("Solver is unusable after an optimizer failure");

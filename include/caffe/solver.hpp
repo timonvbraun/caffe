@@ -90,6 +90,7 @@ class Solver {
   Solver& operator=(const Solver&) = delete;
 
   Blob step(const std::map<std::string, Blob>& batch);
+  Blob evaluate(const std::map<std::string, Blob>& batch) const;
   SolverState state() const;
   void load_state(const SolverState& state);
   void save_checkpoint(std::string_view path) const;

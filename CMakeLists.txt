@@ -199,6 +199,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(solver_training_test PRIVATE caffe)
   add_test(NAME solver_training_cpu COMMAND solver_training_test)
 
+  add_executable(solver_evaluation_test tests/solver_evaluation_test.cpp)
+  target_compile_features(solver_evaluation_test PRIVATE cxx_std_17)
+  target_link_libraries(solver_evaluation_test PRIVATE caffe)
+  add_test(NAME solver_evaluation_cpu COMMAND solver_evaluation_test)
+
   add_executable(solver_checkpoint_test tests/solver_checkpoint_test.cpp)
   target_compile_features(solver_checkpoint_test PRIVATE cxx_std_17)
   target_link_libraries(solver_checkpoint_test PRIVATE caffe)
@@ -330,6 +335,8 @@ if(CAFFE_BUILD_TESTS)
     add_test(NAME adamw_cuda COMMAND adamw_test --cuda)
 
     add_test(NAME solver_training_cuda COMMAND solver_training_test --cuda)
+
+    add_test(NAME solver_evaluation_cuda COMMAND solver_evaluation_test --cuda)
 
     add_test(NAME solver_checkpoint_cuda COMMAND solver_checkpoint_test --cuda)
 
