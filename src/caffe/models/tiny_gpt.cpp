@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -12,6 +13,8 @@
 
 namespace caffe {
 namespace {
+
+constexpr std::size_t kMaxTinyGptCorpusBytes = 16U * 1024U * 1024U;
 
 void add_parameter(TinyGptDefinition& model, std::string name,
                    std::vector<std::int64_t> shape) {
@@ -161,6 +164,31 @@ TinyGptCorpusSplit split_tiny_gpt_corpus(
   split.training.corpus_id = sha256(split.training.bytes);
   split.validation.corpus_id = sha256(split.validation.bytes);
   return split;
+}
+
+TinyGptCorpus load_tiny_gpt_corpus(const std::string& path,
+                                   const std::string& expected_sha256) {
+  std::ifstream input(path, std::ios::binary);
+  if (!input) {
+    throw std::runtime_error("Could not open Tiny GPT corpus: " + path);
+  }
+
+  std::vector<std::uint8_t> bytes(kMaxTinyGptCorpusBytes + 1U);
+  input.read(reinterpret_cast<char*>(bytes.data()),
+             static_cast<std::streamsize>(bytes.size()));
+  const std::streamsize bytes_read = input.gcount();
+  if (input.bad() || (input.fail() && !input.eof())) {
+    throw std::runtime_error("Could not read Tiny GPT corpus: " + path);
+  }
+  bytes.resize(static_cast<std::size_t>(bytes_read));
+  if (bytes.size() > kMaxTinyGptCorpusBytes) {
+    throw std::runtime_error("Tiny GPT corpus exceeds 16 MiB");
+  }
+  const std::string actual_sha256 = sha256(bytes);
+  if (actual_sha256 != expected_sha256) {
+    throw std::runtime_error("Tiny GPT corpus SHA-256 does not match");
+  }
+  return {std::move(bytes), actual_sha256};
 }
 
 TinyGptByteBatcher::TinyGptByteBatcher(std::vector<std::uint8_t> corpus,

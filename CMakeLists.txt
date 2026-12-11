@@ -251,6 +251,12 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(tiny_gpt_batcher_test PRIVATE caffe)
   add_test(NAME tiny_gpt_batcher_cpu COMMAND tiny_gpt_batcher_test)
 
+  add_executable(tiny_gpt_corpus_file_test
+    tests/tiny_gpt_corpus_file_test.cpp)
+  target_compile_features(tiny_gpt_corpus_file_test PRIVATE cxx_std_17)
+  target_link_libraries(tiny_gpt_corpus_file_test PRIVATE caffe)
+  add_test(NAME tiny_gpt_corpus_file COMMAND tiny_gpt_corpus_file_test)
+
   add_executable(tiny_gpt_resume_test tests/tiny_gpt_resume_test.cpp)
   target_compile_features(tiny_gpt_resume_test PRIVATE cxx_std_17)
   target_link_libraries(tiny_gpt_resume_test PRIVATE caffe)
