@@ -13,6 +13,7 @@ add_library(caffe STATIC
   src/caffe/backend.cpp
   src/caffe/blob.cpp
   src/caffe/layer.cpp
+  src/caffe/models/tiny_gpt.cpp
   src/caffe/net.cpp
   src/caffe/net_json.cpp
   src/caffe/numeric_check.cpp
@@ -204,6 +205,16 @@ if(CAFFE_BUILD_TESTS)
   add_test(NAME transformer_block_training_cpu
     COMMAND transformer_block_training_test)
 
+  add_executable(tiny_gpt_training_test tests/tiny_gpt_training_test.cpp)
+  target_compile_features(tiny_gpt_training_test PRIVATE cxx_std_17)
+  target_link_libraries(tiny_gpt_training_test PRIVATE caffe)
+  add_test(NAME tiny_gpt_training_cpu COMMAND tiny_gpt_training_test)
+
+  add_executable(tiny_gpt_definition_test tests/tiny_gpt_definition_test.cpp)
+  target_compile_features(tiny_gpt_definition_test PRIVATE cxx_std_17)
+  target_link_libraries(tiny_gpt_definition_test PRIVATE caffe)
+  add_test(NAME tiny_gpt_definition COMMAND tiny_gpt_definition_test)
+
   add_executable(net_json_test tests/net_json_test.cpp)
   target_compile_features(net_json_test PRIVATE cxx_std_17)
   target_link_libraries(net_json_test PRIVATE caffe)
@@ -292,6 +303,9 @@ if(CAFFE_BUILD_TESTS)
     add_test(NAME transformer_block_training_cuda
       COMMAND transformer_block_training_test --cuda)
 
+    add_test(NAME tiny_gpt_training_cuda
+      COMMAND tiny_gpt_training_test --cuda)
+
     add_test(NAME net_json_cuda COMMAND net_json_test --cuda)
 
     add_test(
@@ -328,6 +342,8 @@ install(FILES
   include/caffe/numeric_check.hpp
   include/caffe/solver.hpp
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/caffe)
+install(FILES include/caffe/models/tiny_gpt.hpp
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/caffe/models)
 install(EXPORT CaffeTargets
   FILE CaffeTargets.cmake
   NAMESPACE Caffe::
