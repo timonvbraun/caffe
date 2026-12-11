@@ -17,6 +17,7 @@ add_library(caffe STATIC
   src/caffe/net.cpp
   src/caffe/net_json.cpp
   src/caffe/numeric_check.cpp
+  src/caffe/safetensors.cpp
   src/caffe/solver.cpp
   src/caffe/solver_checkpoint.cpp)
 add_library(Caffe::caffe ALIAS caffe)
@@ -67,6 +68,16 @@ if(CAFFE_BUILD_TESTS)
   target_compile_features(blob_test PRIVATE cxx_std_17)
   target_link_libraries(blob_test PRIVATE caffe)
   add_test(NAME blob COMMAND blob_test)
+
+  add_executable(safetensors_test tests/safetensors_test.cpp)
+  target_compile_features(safetensors_test PRIVATE cxx_std_17)
+  target_link_libraries(safetensors_test PRIVATE caffe)
+  add_test(NAME safetensors COMMAND safetensors_test)
+
+  add_executable(safetensors_cli_test tests/safetensors_cli_test.cpp)
+  target_compile_features(safetensors_cli_test PRIVATE cxx_std_17)
+  add_test(NAME safetensors_cli
+    COMMAND safetensors_cli_test $<TARGET_FILE:caffe_cli>)
 
   add_executable(numeric_check_test tests/numeric_check_test.cpp)
   target_compile_features(numeric_check_test PRIVATE cxx_std_17)
@@ -431,6 +442,7 @@ install(FILES
   include/caffe/layer.hpp
   include/caffe/net.hpp
   include/caffe/numeric_check.hpp
+  include/caffe/safetensors.hpp
   include/caffe/solver.hpp
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/caffe)
 install(FILES include/caffe/models/tiny_gpt.hpp

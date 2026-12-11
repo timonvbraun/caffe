@@ -1,5 +1,6 @@
 #include "caffe/models/tiny_gpt.hpp"
 #include "caffe/net.hpp"
+#include "caffe/safetensors.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -98,6 +99,74 @@ void print_shape(const std::vector<std::int64_t>& shape) {
     std::cout << shape[index];
   }
   std::cout << ']';
+}
+
+std::string_view dtype_name(caffe::DType dtype) {
+  switch (dtype) {
+    case caffe::DType::kFloat16: return "f16";
+    case caffe::DType::kBFloat16: return "bf16";
+    case caffe::DType::kFloat32: return "f32";
+    case caffe::DType::kFloat64: return "f64";
+    case caffe::DType::kInt32: return "i32";
+    case caffe::DType::kInt64: return "i64";
+    case caffe::DType::kUInt8: return "u8";
+  }
+  throw std::invalid_argument("unknown dtype");
+}
+
+std::string escape_terminal_text(std::string_view text) {
+  constexpr char hex[] = "0123456789abcdef";
+  std::string result;
+  for (std::size_t index = 0; index < text.size(); ++index) {
+    const auto character = static_cast<unsigned char>(text[index]);
+    if (character == 0xc2U && index + 1U < text.size()) {
+      const auto continuation = static_cast<unsigned char>(text[index + 1U]);
+      if (continuation >= 0x80U && continuation <= 0x9fU) {
+        result += "\\u00";
+        result.push_back(hex[continuation >> 4U]);
+        result.push_back(hex[continuation & 0x0fU]);
+        ++index;
+        continue;
+      }
+    }
+    if (character == '\n') {
+      result += "\\n";
+    } else if (character == '\r') {
+      result += "\\r";
+    } else if (character == '\t') {
+      result += "\\t";
+    } else if (character == '\\') {
+      result += "\\\\";
+    } else if (character < 0x20U || character == 0x7fU ||
+               (character >= 0x80U && character <= 0x9fU)) {
+      result += "\\u00";
+      result.push_back(hex[character >> 4U]);
+      result.push_back(hex[character & 0x0fU]);
+    } else if (character >= 0x80U) {
+      result += "\\x";
+      result.push_back(hex[character >> 4U]);
+      result.push_back(hex[character & 0x0fU]);
+    } else {
+      result.push_back(static_cast<char>(character));
+    }
+  }
+  return result;
+}
+
+void print_escaped_name(std::string_view name) {
+  std::cout << escape_terminal_text(name);
+}
+
+void inspect_safetensors(const char* path) {
+  const caffe::SafetensorsFile file = caffe::SafetensorsFile::open(path);
+  for (const caffe::SafetensorInfo& tensor : file.tensors()) {
+    std::cout << "tensor ";
+    print_escaped_name(tensor.name);
+    std::cout << ' ' << dtype_name(tensor.dtype) << ' ';
+    print_shape(tensor.shape);
+    std::cout << " offset=" << tensor.data_offset
+              << " bytes=" << tensor.byte_size << '\n';
+  }
 }
 
 void run_graph(int argc, char** argv) {
@@ -495,6 +564,17 @@ int main(int argc, char** argv) {
     }
   }
 
+  if (argc == 3 && std::string_view(argv[1]) == "inspect-safetensors") {
+    try {
+      inspect_safetensors(argv[2]);
+      return 0;
+    } catch (const std::exception& error) {
+      std::cerr << "caffe inspect-safetensors: "
+                << escape_terminal_text(error.what()) << '\n';
+      return 1;
+    }
+  }
+
   if (argc >= 3 && std::string_view(argv[1]) == "train" &&
       std::string_view(argv[2]) == "tiny-gpt") {
     try {
@@ -518,6 +598,7 @@ int main(int argc, char** argv) {
 
   std::cerr << "usage: caffe --version\n"
                "       caffe inspect GRAPH.json\n"
+               "       caffe inspect-safetensors WEIGHTS.safetensors\n"
                "       caffe train tiny-gpt --corpus PATH --checkpoint PATH "
                "[--backend cpu|cuda] [--updates N] [--batch-size N] "
                "[--seed N] [--evaluation-batches N] [--max-new-tokens N]\n"

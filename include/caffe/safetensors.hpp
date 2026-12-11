@@ -1,0 +1,40 @@
+#ifndef CAFFE_SAFETENSORS_HPP_
+#define CAFFE_SAFETENSORS_HPP_
+
+#include "caffe/blob.hpp"
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace caffe {
+
+struct SafetensorInfo {
+  std::string name;
+  DType dtype;
+  std::vector<std::int64_t> shape;
+  std::uint64_t data_offset = 0;
+  std::uint64_t byte_size = 0;
+};
+
+class SafetensorsFile {
+ public:
+  static SafetensorsFile open(const std::string& path);
+
+  const std::vector<SafetensorInfo>& tensors() const noexcept;
+  const std::map<std::string, std::string>& metadata() const noexcept;
+  const SafetensorInfo& tensor(std::string_view name) const;
+  Blob load_cpu(std::string_view name) const;
+
+ private:
+  struct State;
+  explicit SafetensorsFile(std::shared_ptr<State> state);
+  std::shared_ptr<State> state_;
+};
+
+}  // namespace caffe
+
+#endif  // CAFFE_SAFETENSORS_HPP_
