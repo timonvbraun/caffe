@@ -28,6 +28,10 @@ TinyGptDefinition make_tiny_gpt_definition(const TinyGptConfig& config);
 std::map<std::string, Blob> initialize_tiny_gpt_parameters(
     const TinyGptDefinition& model, const ExecutionContext& context,
     std::uint64_t seed);
+std::vector<std::int64_t> generate_tiny_gpt_greedy(
+    const TinyGptDefinition& model, const ExecutionContext& context,
+    const std::map<std::string, Blob>& parameters,
+    const std::vector<std::int64_t>& prompt, std::uint64_t max_new_tokens);
 
 }  // namespace caffe
 
