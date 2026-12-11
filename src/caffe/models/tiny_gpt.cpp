@@ -268,6 +268,26 @@ void TinyGptByteBatcher::load_state(const TinyGptByteBatcherState& state) {
   batches_emitted_ = state.batches_emitted;
 }
 
+TinyGptTrainingState capture_tiny_gpt_training_state(
+    const Solver& solver, const TinyGptByteBatcher& batcher) {
+  return {solver.state(), batcher.state()};
+}
+
+void restore_tiny_gpt_training_state(
+    Solver& solver, TinyGptByteBatcher& batcher,
+    const TinyGptTrainingState& state) {
+  const TinyGptByteBatcherState expected = batcher.state();
+  if (state.batcher.corpus_id != expected.corpus_id ||
+      state.batcher.corpus_size != expected.corpus_size ||
+      state.batcher.batch_size != expected.batch_size ||
+      state.batcher.context_length != expected.context_length) {
+    throw std::invalid_argument(
+        "Tiny GPT training state does not match its corpus or dimensions");
+  }
+  solver.load_state(state.solver);
+  batcher.load_state(state.batcher);
+}
+
 TinyGptDefinition make_tiny_gpt_definition(const TinyGptConfig& config) {
   if (config.vocabulary_size <= 0 || config.context_length <= 0 ||
       config.width <= 0 || config.heads <= 0 || config.mlp_width <= 0 ||

@@ -2,6 +2,7 @@
 #define CAFFE_MODELS_TINY_GPT_HPP_
 
 #include "caffe/net.hpp"
+#include "caffe/solver.hpp"
 
 #include <cstdint>
 #include <map>
@@ -61,6 +62,17 @@ class TinyGptByteBatcher {
   std::uint64_t random_state_;
   std::uint64_t batches_emitted_ = 0;
 };
+
+struct TinyGptTrainingState {
+  SolverState solver;
+  TinyGptByteBatcherState batcher;
+};
+
+TinyGptTrainingState capture_tiny_gpt_training_state(
+    const Solver& solver, const TinyGptByteBatcher& batcher);
+void restore_tiny_gpt_training_state(
+    Solver& solver, TinyGptByteBatcher& batcher,
+    const TinyGptTrainingState& state);
 
 TinyGptCorpusSplit split_tiny_gpt_corpus(
     const std::vector<std::uint8_t>& corpus);
