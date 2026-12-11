@@ -24,6 +24,34 @@ struct TinyGptDefinition {
   std::map<std::string, std::vector<std::int64_t>> parameter_shapes;
 };
 
+struct TinyGptByteBatcherState {
+  std::string corpus_id;
+  std::uint64_t corpus_size = 0;
+  std::int64_t batch_size = 0;
+  std::int64_t context_length = 0;
+  std::uint64_t random_state = 0;
+  std::uint64_t batches_emitted = 0;
+};
+
+class TinyGptByteBatcher {
+ public:
+  TinyGptByteBatcher(std::vector<std::uint8_t> corpus, std::string corpus_id,
+                     std::int64_t batch_size, std::int64_t context_length,
+                     std::uint64_t seed);
+
+  std::map<std::string, Blob> next(const ExecutionContext& context);
+  TinyGptByteBatcherState state() const;
+  void load_state(const TinyGptByteBatcherState& state);
+
+ private:
+  std::vector<std::uint8_t> corpus_;
+  std::string corpus_id_;
+  std::int64_t batch_size_;
+  std::int64_t context_length_;
+  std::uint64_t random_state_;
+  std::uint64_t batches_emitted_ = 0;
+};
+
 TinyGptDefinition make_tiny_gpt_definition(const TinyGptConfig& config);
 std::map<std::string, Blob> initialize_tiny_gpt_parameters(
     const TinyGptDefinition& model, const ExecutionContext& context,

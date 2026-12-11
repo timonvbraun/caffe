@@ -40,6 +40,107 @@ std::uint64_t splitmix64(std::uint64_t& state) {
 
 }  // namespace
 
+TinyGptByteBatcher::TinyGptByteBatcher(std::vector<std::uint8_t> corpus,
+                                       std::string corpus_id,
+                                       std::int64_t batch_size,
+                                       std::int64_t context_length,
+                                       std::uint64_t seed)
+    : corpus_(std::move(corpus)),
+      corpus_id_(std::move(corpus_id)),
+      batch_size_(batch_size),
+      context_length_(context_length),
+      random_state_(seed) {
+  const bool valid_id = corpus_id_.size() == 64 &&
+                        std::all_of(corpus_id_.begin(), corpus_id_.end(),
+                                    [](char value) {
+                                      return (value >= '0' && value <= '9') ||
+                                             (value >= 'a' && value <= 'f');
+                                    });
+  if (!valid_id) {
+    throw std::invalid_argument(
+        "Tiny GPT corpus identity must be a lowercase SHA-256");
+  }
+  if (batch_size_ <= 0 || context_length_ <= 0) {
+    throw std::invalid_argument(
+        "Tiny GPT batch and context dimensions must be positive");
+  }
+  if (static_cast<std::uint64_t>(context_length_) >= corpus_.size()) {
+    throw std::invalid_argument(
+        "Tiny GPT corpus must contain more bytes than the context length");
+  }
+  Blob(DType::kInt64, {batch_size_, context_length_});
+}
+
+std::map<std::string, Blob> TinyGptByteBatcher::next(
+    const ExecutionContext& context) {
+  if (batches_emitted_ == std::numeric_limits<std::uint64_t>::max()) {
+    throw std::overflow_error("Tiny GPT batch count overflow");
+  }
+  const std::vector<std::int64_t> shape{batch_size_, context_length_};
+  Blob host_tokens = Blob::allocate_cpu(DType::kInt64, shape);
+  Blob host_positions = Blob::allocate_cpu(DType::kInt64, shape);
+  Blob host_targets = Blob::allocate_cpu(DType::kInt64, shape);
+  auto* tokens = static_cast<std::int64_t*>(host_tokens.mutable_cpu_data());
+  auto* positions =
+      static_cast<std::int64_t*>(host_positions.mutable_cpu_data());
+  auto* targets = static_cast<std::int64_t*>(host_targets.mutable_cpu_data());
+  std::uint64_t prospective_random_state = random_state_;
+  const std::uint64_t window_count =
+      static_cast<std::uint64_t>(corpus_.size()) -
+      static_cast<std::uint64_t>(context_length_);
+  const std::uint64_t rejection_threshold = (0 - window_count) % window_count;
+  for (std::int64_t batch = 0; batch < batch_size_; ++batch) {
+    std::uint64_t random = 0;
+    do {
+      random = splitmix64(prospective_random_state);
+    } while (random < rejection_threshold);
+    const std::uint64_t start = random % window_count;
+    for (std::int64_t position = 0; position < context_length_; ++position) {
+      const std::uint64_t output =
+          static_cast<std::uint64_t>(batch) *
+              static_cast<std::uint64_t>(context_length_) +
+          static_cast<std::uint64_t>(position);
+      const std::uint64_t source = start + static_cast<std::uint64_t>(position);
+      tokens[output] = corpus_[source];
+      positions[output] = position;
+      targets[output] = corpus_[source + 1];
+    }
+  }
+
+  Blob device_tokens = Blob::allocate(context.backend(), context.device(),
+                                      DType::kInt64, shape);
+  Blob device_positions = Blob::allocate(context.backend(), context.device(),
+                                         DType::kInt64, shape);
+  Blob device_targets = Blob::allocate(context.backend(), context.device(),
+                                       DType::kInt64, shape);
+  device_tokens.copy_from(host_tokens);
+  device_positions.copy_from(host_positions);
+  device_targets.copy_from(host_targets);
+  std::map<std::string, Blob> result;
+  result.emplace("tokens", std::move(device_tokens));
+  result.emplace("positions", std::move(device_positions));
+  result.emplace("targets", std::move(device_targets));
+  random_state_ = prospective_random_state;
+  ++batches_emitted_;
+  return result;
+}
+
+TinyGptByteBatcherState TinyGptByteBatcher::state() const {
+  return {corpus_id_, static_cast<std::uint64_t>(corpus_.size()), batch_size_,
+          context_length_, random_state_, batches_emitted_};
+}
+
+void TinyGptByteBatcher::load_state(const TinyGptByteBatcherState& state) {
+  if (state.corpus_id != corpus_id_ || state.corpus_size != corpus_.size() ||
+      state.batch_size != batch_size_ ||
+      state.context_length != context_length_) {
+    throw std::invalid_argument(
+        "Tiny GPT batcher state does not match its corpus or dimensions");
+  }
+  random_state_ = state.random_state;
+  batches_emitted_ = state.batches_emitted;
+}
+
 TinyGptDefinition make_tiny_gpt_definition(const TinyGptConfig& config) {
   if (config.vocabulary_size <= 0 || config.context_length <= 0 ||
       config.width <= 0 || config.heads <= 0 || config.mlp_width <= 0 ||
