@@ -79,6 +79,8 @@ class Solver {
   Blob step(const std::map<std::string, Blob>& batch);
   SolverState state() const;
   void load_state(const SolverState& state);
+  void save_checkpoint(std::string_view path) const;
+  void load_checkpoint(std::string_view path);
   std::uint64_t iteration() const noexcept { return iteration_; }
   const Blob& parameter(std::string_view name) const;
 

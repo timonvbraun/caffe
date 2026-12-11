@@ -17,7 +17,8 @@ add_library(caffe STATIC
   src/caffe/net.cpp
   src/caffe/net_json.cpp
   src/caffe/numeric_check.cpp
-  src/caffe/solver.cpp)
+  src/caffe/solver.cpp
+  src/caffe/solver_checkpoint.cpp)
 add_library(Caffe::caffe ALIAS caffe)
 target_compile_features(caffe PUBLIC cxx_std_17)
 target_include_directories(caffe
@@ -198,6 +199,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(solver_training_test PRIVATE caffe)
   add_test(NAME solver_training_cpu COMMAND solver_training_test)
 
+  add_executable(solver_checkpoint_test tests/solver_checkpoint_test.cpp)
+  target_compile_features(solver_checkpoint_test PRIVATE cxx_std_17)
+  target_link_libraries(solver_checkpoint_test PRIVATE caffe)
+  add_test(NAME solver_checkpoint_cpu COMMAND solver_checkpoint_test)
+
   add_executable(transformer_block_training_test
     tests/transformer_block_training_test.cpp)
   target_compile_features(transformer_block_training_test PRIVATE cxx_std_17)
@@ -299,6 +305,8 @@ if(CAFFE_BUILD_TESTS)
     add_test(NAME adamw_cuda COMMAND adamw_test --cuda)
 
     add_test(NAME solver_training_cuda COMMAND solver_training_test --cuda)
+
+    add_test(NAME solver_checkpoint_cuda COMMAND solver_checkpoint_test --cuda)
 
     add_test(NAME transformer_block_training_cuda
       COMMAND transformer_block_training_test --cuda)
