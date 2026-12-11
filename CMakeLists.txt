@@ -117,6 +117,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(split_heads_test PRIVATE caffe)
   add_test(NAME split_heads_cpu COMMAND split_heads_test)
 
+  add_executable(merge_heads_test tests/merge_heads_test.cpp)
+  target_compile_features(merge_heads_test PRIVATE cxx_std_17)
+  target_link_libraries(merge_heads_test PRIVATE caffe)
+  add_test(NAME merge_heads_cpu COMMAND merge_heads_test)
+
   add_executable(mean_squared_error_layer_test
     tests/mean_squared_error_layer_test.cpp)
   target_compile_features(mean_squared_error_layer_test PRIVATE cxx_std_17)
@@ -243,6 +248,8 @@ if(CAFFE_BUILD_TESTS)
       COMMAND causal_self_attention_test --cuda)
 
     add_test(NAME split_heads_cuda COMMAND split_heads_test --cuda)
+
+    add_test(NAME merge_heads_cuda COMMAND merge_heads_test --cuda)
 
     add_test(NAME net_backward_cuda COMMAND net_backward_test --cuda)
 

@@ -37,12 +37,14 @@ Net::Net(NetDefinition definition) : definition_(std::move(definition)) {
         layer.type != "Embedding" && layer.type != "LayerNorm" &&
         layer.type != "CausalSelfAttention" &&
         layer.type != "CrossEntropyLoss" && layer.type != "SplitHeads" &&
-        layer.type != "MeanSquaredError" && layer.type != "GELU") {
+        layer.type != "MergeHeads" && layer.type != "MeanSquaredError" &&
+        layer.type != "GELU") {
       throw std::invalid_argument("Net does not support layer type: " +
                                   layer.type);
     }
     const std::size_t required_inputs =
-        (layer.type == "GELU" || layer.type == "SplitHeads")
+        (layer.type == "GELU" || layer.type == "SplitHeads" ||
+         layer.type == "MergeHeads")
             ? 1
             : ((layer.type == "LayerNorm" ||
                 layer.type == "CausalSelfAttention")
@@ -205,6 +207,13 @@ std::map<std::string, Blob> Net::backward(
                      .backward(context, output_gradient->second));
       continue;
     }
+    if (layer->type == "MergeHeads") {
+      accumulate(layer->bottom[0],
+                 MergeHeadsLayer().backward(context,
+                                            blobs.at(layer->bottom[0]),
+                                            output_gradient->second));
+      continue;
+    }
     if (layer->type == "Embedding") {
       accumulate(layer->bottom[1],
                  EmbeddingLayer().backward(
@@ -342,6 +351,9 @@ std::map<std::string, Blob> Net::execute(
         return SplitHeadsLayer(
                    static_cast<std::int64_t>(layer.attrs.at("heads")))
             .forward(context, blobs.at(layer.bottom[0]));
+      }
+      if (layer.type == "MergeHeads") {
+        return MergeHeadsLayer().forward(context, blobs.at(layer.bottom[0]));
       }
       if (layer.type == "LayerNorm") {
         return LayerNormLayer(layer.attrs.at("epsilon"))

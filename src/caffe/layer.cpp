@@ -421,6 +421,63 @@ Blob SplitHeadsLayer::backward(const ExecutionContext& context,
   return input_gradient;
 }
 
+Blob MergeHeadsLayer::forward(const ExecutionContext& context,
+                              const Blob& input) const {
+  if (input.dtype() != DType::kFloat32 || input.shape().size() != 4 ||
+      input.shape()[1] <= 0 || input.shape()[3] <= 0) {
+    throw std::invalid_argument(
+        "MergeHeads input must be FP32 [batch, heads, sequence, head_width]");
+  }
+  if (!input.is_contiguous() || input.device() != context.device()) {
+    throw std::invalid_argument(
+        "MergeHeads input must be contiguous and on the execution device");
+  }
+  if (input.shape()[3] >
+      std::numeric_limits<std::int64_t>::max() / input.shape()[1]) {
+    throw std::overflow_error("MergeHeads width overflows int64");
+  }
+  const std::vector<std::int64_t> output_shape{
+      input.shape()[0], input.shape()[2], input.shape()[1] * input.shape()[3]};
+  Blob output = Blob::allocate(context.backend(), context.device(),
+                               DType::kFloat32, output_shape);
+  const KernelRequest request{"MergeHeads", 1, DType::kFloat32,
+                              {input.shape()}, {output_shape}, context.device(),
+                              ExecutionMode::kInference, true};
+  context.execute(request, {&input}, {&output});
+  return output;
+}
+
+Blob MergeHeadsLayer::backward(const ExecutionContext& context,
+                               const Blob& input,
+                               const Blob& output_gradient) const {
+  if (input.dtype() != DType::kFloat32 || input.shape().size() != 4 ||
+      input.shape()[1] <= 0 || input.shape()[3] <= 0 ||
+      output_gradient.dtype() != DType::kFloat32) {
+    throw std::invalid_argument(
+        "MergeHeads backward inputs have an incompatible dtype or shape");
+  }
+  if (input.shape()[3] >
+      std::numeric_limits<std::int64_t>::max() / input.shape()[1]) {
+    throw std::overflow_error("MergeHeads backward width overflows int64");
+  }
+  const std::vector<std::int64_t> expected_gradient_shape{
+      input.shape()[0], input.shape()[2], input.shape()[1] * input.shape()[3]};
+  if (output_gradient.shape() != expected_gradient_shape ||
+      !input.is_contiguous() || !output_gradient.is_contiguous() ||
+      input.device() != context.device() ||
+      output_gradient.device() != context.device()) {
+    throw std::invalid_argument(
+        "MergeHeads backward inputs must match and be contiguous on the execution device");
+  }
+  Blob input_gradient = Blob::allocate(context.backend(), context.device(),
+                                       DType::kFloat32, input.shape());
+  const KernelRequest request{"MergeHeadsBackward", 1, DType::kFloat32,
+                              {output_gradient.shape()}, {input.shape()},
+                              context.device(), ExecutionMode::kTraining, true};
+  context.execute(request, {&output_gradient}, {&input_gradient});
+  return input_gradient;
+}
+
 Blob CausalSelfAttentionLayer::forward(const ExecutionContext& context,
                                        const Blob& query, const Blob& key,
                                        const Blob& value) const {

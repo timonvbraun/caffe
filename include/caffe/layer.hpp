@@ -86,6 +86,13 @@ class SplitHeadsLayer {
   std::int64_t heads_;
 };
 
+class MergeHeadsLayer {
+ public:
+  Blob forward(const ExecutionContext& context, const Blob& input) const;
+  Blob backward(const ExecutionContext& context, const Blob& input,
+                const Blob& output_gradient) const;
+};
+
 struct CausalSelfAttentionGradients {
   Blob query;
   Blob key;

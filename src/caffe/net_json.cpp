@@ -566,14 +566,15 @@ Net Net::from_json(std::string_view json) {
     if (parsed_layer.type != "Add" && parsed_layer.type != "Linear" &&
         parsed_layer.type != "Embedding" &&
         parsed_layer.type != "LayerNorm" && parsed_layer.type != "SplitHeads" &&
+        parsed_layer.type != "MergeHeads" &&
         parsed_layer.type != "CausalSelfAttention" &&
         parsed_layer.type != "CrossEntropyLoss" &&
         parsed_layer.type != "MeanSquaredError" &&
         parsed_layer.type != "GELU") {
       json_error(
           "schema-v1 JSON currently supports only Add, Linear, Embedding, "
-          "LayerNorm, SplitHeads, GELU, CausalSelfAttention, CrossEntropyLoss, "
-          "and MeanSquaredError layers");
+          "LayerNorm, SplitHeads, MergeHeads, GELU, CausalSelfAttention, "
+          "CrossEntropyLoss, and MeanSquaredError layers");
     }
     const auto& attrs =
         require_object(require_member(layer, "attrs", "layer"), "layer attrs");

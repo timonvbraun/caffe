@@ -1268,6 +1268,36 @@ class CpuBackend final : public Backend {
         return std::make_unique<CpuSplitHeadsKernel>(request, true);
       }
     }
+    if (request.operation == "MergeHeads" &&
+        request.mode == ExecutionMode::kInference &&
+        request.input_shapes.size() == 1 && request.output_shapes.size() == 1 &&
+        request.input_shapes[0].size() == 4 &&
+        request.output_shapes[0].size() == 3 && request.attributes.empty()) {
+      const std::int64_t heads = request.input_shapes[0][1];
+      const std::int64_t head_width = request.input_shapes[0][3];
+      const std::int64_t width = request.output_shapes[0][2];
+      if (heads > 0 && head_width > 0 && width > 0 && width % heads == 0 &&
+          width / heads == head_width &&
+          request.output_shapes[0][0] == request.input_shapes[0][0] &&
+          request.output_shapes[0][1] == request.input_shapes[0][2]) {
+        return std::make_unique<CpuSplitHeadsKernel>(request, true);
+      }
+    }
+    if (request.operation == "MergeHeadsBackward" &&
+        request.mode == ExecutionMode::kTraining &&
+        request.input_shapes.size() == 1 && request.output_shapes.size() == 1 &&
+        request.input_shapes[0].size() == 3 &&
+        request.output_shapes[0].size() == 4 && request.attributes.empty()) {
+      const std::int64_t heads = request.output_shapes[0][1];
+      if (heads > 0 && request.input_shapes[0][2] > 0 &&
+          request.input_shapes[0][2] % heads == 0 &&
+          request.output_shapes[0] ==
+              std::vector<std::int64_t>{request.input_shapes[0][0], heads,
+                                        request.input_shapes[0][1],
+                                        request.input_shapes[0][2] / heads}) {
+        return std::make_unique<CpuSplitHeadsKernel>(request, false);
+      }
+    }
     if (request.mode == ExecutionMode::kInference &&
         request.operation == "Linear" && request.input_shapes.size() == 2 &&
         request.output_shapes.size() == 1 &&
