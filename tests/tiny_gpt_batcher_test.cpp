@@ -31,7 +31,8 @@ int main(int argc, char** argv) {
                              0};
   const caffe::ExecutionContext context(backend, device);
   const std::vector<std::uint8_t> corpus{10, 11, 12, 13, 14, 15, 16, 17};
-  const std::string corpus_id(64, 'a');
+  const std::string corpus_id =
+      "5b7d294f9aad6850368d978da69622874053873110aa4d8c69d572422fb31e82";
 
   caffe::TinyGptByteBatcher first(corpus, corpus_id, 2, 3, 1729);
   caffe::TinyGptByteBatcher same(corpus, corpus_id, 2, 3, 1729);
@@ -75,7 +76,10 @@ int main(int argc, char** argv) {
   }
 
   try {
-    caffe::TinyGptByteBatcher too_short({1, 2, 3}, corpus_id, 1, 3, 1);
+    caffe::TinyGptByteBatcher too_short(
+        {1, 2, 3},
+        "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81",
+        1, 3, 1);
     return EXIT_FAILURE;
   } catch (const std::invalid_argument&) {
   }
@@ -84,8 +88,31 @@ int main(int argc, char** argv) {
     return EXIT_FAILURE;
   } catch (const std::invalid_argument&) {
   }
+  const std::vector<std::pair<std::size_t, std::string>> boundary_hashes{
+      {55, "463eb28e72f82e0a96c0a4cc53690c571281131f672aa229e0d45ae59b598b59"},
+      {56, "da2ae4d6b36748f2a318f23e7ab1dfdf45acdc9d049bd80e59de82a60895f562"},
+      {64, "fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108"},
+      {65, "4bfd2c8b6f1eec7a2afeb48b934ee4b2694182027e6d0fc075074f2fabb31781"}};
+  for (const auto& expected : boundary_hashes) {
+    std::vector<std::uint8_t> boundary(expected.first);
+    for (std::size_t index = 0; index < boundary.size(); ++index) {
+      boundary[index] = static_cast<std::uint8_t>(index);
+    }
+    caffe::TinyGptByteBatcher verified(std::move(boundary), expected.second, 1,
+                                       1, 1);
+  }
   try {
-    caffe::TinyGptByteBatcher mismatch(corpus, std::string(64, 'b'), 2, 3, 1);
+    caffe::TinyGptByteBatcher wrong_corpus(
+        corpus, std::string(64, 'a'), 1, 3, 1);
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+  const std::vector<std::uint8_t> other_corpus{10, 11, 12, 13,
+                                                14, 15, 16, 18};
+  const std::string other_corpus_id =
+      "7287b5ea5a6785eeefa13f060ef761d0064e2cb4e8df2a37a29d44e310ffb9c2";
+  try {
+    caffe::TinyGptByteBatcher mismatch(other_corpus, other_corpus_id, 2, 3, 1);
     mismatch.load_state(midpoint);
     return EXIT_FAILURE;
   } catch (const std::invalid_argument&) {
