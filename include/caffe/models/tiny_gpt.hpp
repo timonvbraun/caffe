@@ -30,6 +30,16 @@ struct TinyGptCorpus {
   std::string corpus_id;
 };
 
+struct TinyGptCorpusSpec {
+  std::string repository;
+  std::string revision;
+  std::string path;
+  std::uint64_t byte_size;
+  std::string sha256;
+
+  std::string url() const;
+};
+
 struct TinyGptCorpusSplit {
   TinyGptCorpus training;
   TinyGptCorpus validation;
@@ -81,6 +91,8 @@ TinyGptCorpusSplit split_tiny_gpt_corpus(
     const std::vector<std::uint8_t>& corpus);
 TinyGptCorpus load_tiny_gpt_corpus(const std::string& path,
                                    const std::string& expected_sha256);
+const TinyGptCorpusSpec& canonical_tiny_gpt_corpus_spec();
+TinyGptCorpus load_canonical_tiny_gpt_corpus(const std::string& path);
 TinyGptDefinition make_tiny_gpt_definition(const TinyGptConfig& config);
 TinyGptDefinition make_canonical_tiny_gpt_definition();
 std::map<std::string, Blob> initialize_tiny_gpt_parameters(

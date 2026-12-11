@@ -146,6 +146,30 @@ std::string sha256(const std::vector<std::uint8_t>& bytes) {
 
 }  // namespace
 
+std::string TinyGptCorpusSpec::url() const {
+  return "https://raw.githubusercontent.com/" + repository + "/" + revision +
+         "/" + path;
+}
+
+const TinyGptCorpusSpec& canonical_tiny_gpt_corpus_spec() {
+  static const TinyGptCorpusSpec corpus{
+      "karpathy/char-rnn",
+      "370cbcd448eb7daf32f21a6be560b70e0b33c4e3",
+      "data/tinyshakespeare/input.txt",
+      1115394U,
+      "86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed"};
+  return corpus;
+}
+
+TinyGptCorpus load_canonical_tiny_gpt_corpus(const std::string& path) {
+  const TinyGptCorpusSpec& specification = canonical_tiny_gpt_corpus_spec();
+  TinyGptCorpus corpus = load_tiny_gpt_corpus(path, specification.sha256);
+  if (corpus.bytes.size() != specification.byte_size) {
+    throw std::runtime_error("Canonical Tiny GPT corpus size does not match");
+  }
+  return corpus;
+}
+
 TinyGptCorpusSplit split_tiny_gpt_corpus(
     const std::vector<std::uint8_t>& corpus) {
   if (corpus.size() < 2) {
