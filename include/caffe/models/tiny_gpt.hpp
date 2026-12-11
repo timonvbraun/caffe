@@ -80,6 +80,7 @@ float evaluate_tiny_gpt_loss(Solver& solver, TinyGptByteBatcher& batcher,
 TinyGptCorpusSplit split_tiny_gpt_corpus(
     const std::vector<std::uint8_t>& corpus);
 TinyGptDefinition make_tiny_gpt_definition(const TinyGptConfig& config);
+TinyGptDefinition make_canonical_tiny_gpt_definition();
 std::map<std::string, Blob> initialize_tiny_gpt_parameters(
     const TinyGptDefinition& model, const ExecutionContext& context,
     std::uint64_t seed);

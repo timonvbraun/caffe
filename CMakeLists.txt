@@ -236,6 +236,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(tiny_gpt_definition_test PRIVATE caffe)
   add_test(NAME tiny_gpt_definition COMMAND tiny_gpt_definition_test)
 
+  add_executable(tiny_gpt_canonical_test tests/tiny_gpt_canonical_test.cpp)
+  target_compile_features(tiny_gpt_canonical_test PRIVATE cxx_std_17)
+  target_link_libraries(tiny_gpt_canonical_test PRIVATE caffe)
+  add_test(NAME tiny_gpt_canonical COMMAND tiny_gpt_canonical_test)
+
   add_executable(tiny_gpt_generation_test tests/tiny_gpt_generation_test.cpp)
   target_compile_features(tiny_gpt_generation_test PRIVATE cxx_std_17)
   target_link_libraries(tiny_gpt_generation_test PRIVATE caffe)

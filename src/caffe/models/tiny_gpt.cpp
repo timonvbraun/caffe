@@ -422,6 +422,10 @@ TinyGptDefinition make_tiny_gpt_definition(const TinyGptConfig& config) {
   return model;
 }
 
+TinyGptDefinition make_canonical_tiny_gpt_definition() {
+  return make_tiny_gpt_definition({256, 256, 384, 6, 1536, 6});
+}
+
 std::map<std::string, Blob> initialize_tiny_gpt_parameters(
     const TinyGptDefinition& model, const ExecutionContext& context,
     std::uint64_t seed) {
