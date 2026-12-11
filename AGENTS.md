@@ -56,6 +56,7 @@ Synthetic fixtures and tiny weight files are required for tests, but they are no
 - Inspect the staged diff for secrets, generated artifacts, accidental binaries, and unsupported claims.
 - Obtain an independent diff review for logic and security on substantive changes.
 - Commit messages describe executable behavior, not aspirations.
+- Use plain commit subjects. Never add status prefixes such as `[verified]`, `[tested]`, or `[reviewed]`; verification belongs in test output and evidence documents.
 
 ## Current planning source
 
