@@ -306,6 +306,9 @@ if(CAFFE_BUILD_TESTS)
     add_test(NAME tiny_gpt_training_cuda
       COMMAND tiny_gpt_training_test --cuda)
 
+    add_test(NAME tiny_gpt_definition_cuda
+      COMMAND tiny_gpt_definition_test --cuda)
+
     add_test(NAME net_json_cuda COMMAND net_json_test --cuda)
 
     add_test(

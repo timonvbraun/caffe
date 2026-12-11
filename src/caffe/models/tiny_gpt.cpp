@@ -1,5 +1,8 @@
 #include "caffe/models/tiny_gpt.hpp"
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -18,6 +21,19 @@ void add_layer(NetDefinition& net, std::string name, std::string type,
                std::map<std::string, float> attrs = {}) {
   net.layers.push_back({std::move(name), std::move(type), std::move(bottom),
                         {std::move(top)}, std::move(attrs)});
+}
+
+bool has_suffix(const std::string& value, const std::string& suffix) {
+  return value.size() >= suffix.size() &&
+         value.compare(value.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+std::uint64_t splitmix64(std::uint64_t& state) {
+  state += UINT64_C(0x9e3779b97f4a7c15);
+  std::uint64_t value = state;
+  value = (value ^ (value >> 30U)) * UINT64_C(0xbf58476d1ce4e5b9);
+  value = (value ^ (value >> 27U)) * UINT64_C(0x94d049bb133111eb);
+  return value ^ (value >> 31U);
 }
 
 }  // namespace
@@ -132,6 +148,36 @@ TinyGptDefinition make_tiny_gpt_definition(const TinyGptConfig& config) {
             "loss");
   model.net.outputs = {"loss"};
   return model;
+}
+
+std::map<std::string, Blob> initialize_tiny_gpt_parameters(
+    const TinyGptDefinition& model, const ExecutionContext& context,
+    std::uint64_t seed) {
+  std::map<std::string, Blob> parameters;
+  std::uint64_t random_state = seed;
+  for (const auto& parameter : model.parameter_shapes) {
+    Blob host = Blob::allocate_cpu(DType::kFloat32, parameter.second);
+    auto* values = static_cast<float*>(host.mutable_cpu_data());
+    const std::size_t count = static_cast<std::size_t>(host.element_count());
+    if (has_suffix(parameter.first, ".scale")) {
+      std::fill(values, values + count, 1.0F);
+    } else if (has_suffix(parameter.first, ".bias")) {
+      std::fill(values, values + count, 0.0F);
+    } else {
+      for (std::size_t index = 0; index < count; ++index) {
+        const std::uint32_t random_bits =
+            static_cast<std::uint32_t>(splitmix64(random_state) >> 40U);
+        const float unit =
+            static_cast<float>(random_bits) * (1.0F / 16777216.0F);
+        values[index] = unit * 0.04F - 0.02F;
+      }
+    }
+    Blob initialized = Blob::allocate(context.backend(), context.device(),
+                                      DType::kFloat32, parameter.second);
+    initialized.copy_from(host);
+    parameters.emplace(parameter.first, std::move(initialized));
+  }
+  return parameters;
 }
 
 }  // namespace caffe

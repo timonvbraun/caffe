@@ -118,23 +118,8 @@ int main(int argc, char** argv) {
                              0};
   const caffe::ExecutionContext context(backend, device);
 
-  std::map<std::string, caffe::Blob> parameters;
-  std::size_t parameter_index = 0;
-  for (const auto& parameter : model.parameter_shapes) {
-    caffe::Blob metadata(caffe::DType::kFloat32, parameter.second);
-    std::vector<float> initialized(
-        static_cast<std::size_t>(metadata.element_count()));
-    const bool scale = parameter.first.find(".scale") != std::string::npos;
-    for (std::size_t index = 0; index < initialized.size(); ++index) {
-      initialized[index] = scale
-                               ? 1.0F + 0.01F * static_cast<float>(index + 1)
-                               : 0.03F * std::sin(static_cast<float>(
-                                     1 + parameter_index * 17 + index * 7));
-    }
-    parameters.emplace(parameter.first,
-                       make_f32(backend, device, parameter.second, initialized));
-    ++parameter_index;
-  }
+  std::map<std::string, caffe::Blob> parameters =
+      caffe::initialize_tiny_gpt_parameters(model, context, 1729);
   std::map<std::string, std::vector<float>> initial_parameters;
   for (const auto& parameter : parameters) {
     initial_parameters.emplace(parameter.first, values(parameter.second));

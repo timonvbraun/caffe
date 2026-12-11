@@ -25,6 +25,9 @@ struct TinyGptDefinition {
 };
 
 TinyGptDefinition make_tiny_gpt_definition(const TinyGptConfig& config);
+std::map<std::string, Blob> initialize_tiny_gpt_parameters(
+    const TinyGptDefinition& model, const ExecutionContext& context,
+    std::uint64_t seed);
 
 }  // namespace caffe
 
