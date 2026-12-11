@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caffe | Caffe</title><style>
+:root { color-scheme: light dark; }
+body { font: 17px/1.6 system-ui, sans-serif; margin: 0 auto; max-width: 74rem; padding: 1rem 2rem 4rem; }
+nav { border-bottom: 1px solid currentColor; padding-bottom: 0.75rem; }
+nav a { margin-right: 1rem; }
+a { color: #2878b5; }
+code, pre { font-family: ui-monospace, monospace; }
+pre { overflow-x: auto; padding: 1rem; }
+table { border-collapse: collapse; }
+th, td { border: 1px solid currentColor; padding: 0.35rem 0.6rem; }
+</style></head>
+<body><nav aria-label="Primary"><a href="/caffe/">Caffe</a><a href="/caffe/build.html">Build</a><a href="/caffe/architecture.html">Architecture</a><a href="https://github.com/timonvbraun/caffe">Source</a></nav><main><h1>Phase 0 CUDA prerequisite probe</h1>
+<p>Date: 2026-12-10</p>
+<p>This is evidence for the CUDA prerequisite only. It does <strong>not</strong> claim that the
+Caffe CUDA backend or any model is supported.</p>
+<h2>Source state</h2>
+<ul>
+<li>Base commit: <code>0e4d3a9b5b4bdc1669e91214599fbc015fe09d39</code></li>
+<li>Working tree: dirty with the root-build migration being tested</li>
+<li>GPU: NVIDIA RTX A4500, 20,470 MiB</li>
+<li>Driver: 550.144.03</li>
+<li>CUDA compiler: 12.0.76</li>
+<li>Host compiler: GCC/G++ 12.4.0</li>
+<li>CMake: 3.28.3</li>
+<li>Generator: Ninja 1.11.1</li>
+<li>CUDA architecture: 8.6 (<code>sm_86</code>)</li>
+</ul>
+<h2>Command</h2>
+<pre><code class="language-sh">rm -rf build-cuda &amp;&amp; \
+CC=/usr/bin/gcc-12 \
+CXX=/usr/bin/g++-12 \
+CUDAHOSTCXX=/usr/bin/g++-12 \
+CUDACXX=/usr/local/cuda-12.0/bin/nvcc \
+  cmake -S . -B build-cuda -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCAFFE_ENABLE_CUDA=ON \
+    -DCAFFE_CUDA_ARCHITECTURES=86 &amp;&amp; \
+cmake --build build-cuda --verbose &amp;&amp; \
+ctest --test-dir build-cuda --output-on-failure -V
+</code></pre>
+<p>Exit status: 0. CTest: 3/3 passed in 0.11 seconds. The Blob and numerical-check
+tests passed before the live CUDA probe executed.</p>
+<h2>Numerical probe output</h2>
+<pre><code class="language-text">cpu_check=PASS
+device=NVIDIA RTX A4500
+compute_capability=8.6
+cuda_runtime=12.0
+cuda_allocation=PASS
+cuda_kernel=PASS
+cublas_version=120001
+cublas_fp32=PASS
+cublas_bf16=PASS
+probe_status=PASS
+</code></pre>
+<p>The CUDA kernel result and both 2x2 GEMM results were copied to the host and
+compared element-by-element with expected values. BF16 inputs used FP32 cuBLAS
+accumulation and FP32 output.</p>
+<h2>Negative configuration evidence</h2>
+<p>Configuring with <code>CC</code>, <code>CXX</code>, and <code>CUDACXX</code> alone failed because NVCC selected
+the default GCC 13 and CUDA 12 rejected it as unsupported. Adding
+<code>CUDAHOSTCXX=/usr/bin/g++-12</code> selected a supported compiler without using
+<code>--allow-unsupported-compiler</code>.</p></main></body></html>

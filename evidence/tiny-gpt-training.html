@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Native CUDA Tiny GPT training evidence | Caffe</title><style>
+:root { color-scheme: light dark; }
+body { font: 17px/1.6 system-ui, sans-serif; margin: 0 auto; max-width: 74rem; padding: 1rem 2rem 4rem; }
+nav { border-bottom: 1px solid currentColor; padding-bottom: 0.75rem; }
+nav a { margin-right: 1rem; }
+a { color: #2878b5; }
+code, pre { font-family: ui-monospace, monospace; }
+pre { overflow-x: auto; padding: 1rem; }
+table { border-collapse: collapse; }
+th, td { border: 1px solid currentColor; padding: 0.35rem 0.6rem; }
+</style></head>
+<body><nav aria-label="Primary"><a href="/caffe/">Caffe</a><a href="/caffe/build.html">Build</a><a href="/caffe/architecture.html">Architecture</a><a href="https://github.com/timonvbraun/caffe">Source</a></nav><main><h1>Native CUDA Tiny GPT training</h1>
+<p>Date: 2026-12-11</p>
+<p>This run satisfies the first model acceptance milestone: the native C++ runtime trained the canonical decoder-only Tiny GPT from random initialization on the local NVIDIA GPU. No Python ML framework, external inference runtime, or remote service participated in model execution.</p>
+<h2>Authenticated source and inputs</h2>
+<ul>
+<li>Source commit: <a href="https://github.com/timonvbraun/caffe/commit/bdf81b974876738d9c281c797e02d6911338695d"><code>bdf81b974876738d9c281c797e02d6911338695d</code></a></li>
+<li>Working tree at launch: clean</li>
+<li>Native executable SHA-256: <code>26753cfd7d1df4c9c6366c7b3bb8baf4a66643999adc0ab66f2ab60ea7f08aff</code></li>
+<li>Corpus: pinned Tiny Shakespeare, 1,115,394 bytes</li>
+<li>Corpus SHA-256: <code>86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed</code></li>
+<li>Checkpoint manifest SHA-256: <code>b17be6359ccc0cf8b93b67a2b804783d2ec649d44c0c4c6a5912e04b1fa8652a</code></li>
+<li>Checkpoint solver-state SHA-256: <code>e812b3d58c09d0f617d9fdfcffe7c6ec1ddcda8e11bda5acac9acaf7ae628f27</code></li>
+<li>Checkpoint solver-state size: 173,369,318 bytes; model and checkpoint files remain outside Git.</li>
+</ul>
+<h2>Host and command</h2>
+<ul>
+<li>GPU: NVIDIA RTX A4500, UUID <code>GPU-ee20189e-04d1-0b31-2f7a-f909b9837a41</code>, 20,470 MiB</li>
+<li>Driver: 550.144.03</li>
+<li>CUDA compiler: 12.0.76</li>
+<li>C++ compiler: G++ 11.5.0</li>
+<li>CMake: 3.28.3</li>
+<li>Model: byte vocabulary 256, context 256, width 384, six heads, six decoder blocks, MLP width 1,536, 10,834,944 parameters</li>
+<li>Seed: 1729</li>
+</ul>
+<pre><code class="language-sh">build/cuda/caffe train tiny-gpt \
+  --corpus /data/timonbraun/model-cache/caffe-data/tinyshakespeare-370cbcd4.txt \
+  --checkpoint /data/timonbraun/model-cache/caffe-data/tiny-gpt-bdf81b974.ckpt \
+  --updates 2000 --batch-size 1 --seed 1729 \
+  --evaluation-batches 8 --max-new-tokens 64 --backend cuda
+</code></pre>
+<p>Exit status: 0.</p>
+<h2>Results</h2>
+<table>
+<thead>
+<tr>
+<th>Measurement</th>
+<th style="text-align: right;">Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Initial held-out loss</td>
+<td style="text-align: right;">5.52303</td>
+</tr>
+<tr>
+<td>Final held-out loss</td>
+<td style="text-align: right;">2.36882</td>
+</tr>
+<tr>
+<td>Held-out improvement</td>
+<td style="text-align: right;">57.1101%</td>
+</tr>
+<tr>
+<td>First training loss</td>
+<td style="text-align: right;">5.51710</td>
+</tr>
+<tr>
+<td>Final training loss</td>
+<td style="text-align: right;">2.29119</td>
+</tr>
+<tr>
+<td>Optimizer updates</td>
+<td style="text-align: right;">2,000</td>
+</tr>
+<tr>
+<td>Training tokens</td>
+<td style="text-align: right;">512,000</td>
+</tr>
+<tr>
+<td>Training-loop wall time</td>
+<td style="text-align: right;">623.747 s</td>
+</tr>
+<tr>
+<td>Training throughput</td>
+<td style="text-align: right;">820.845 tokens/s</td>
+</tr>
+<tr>
+<td>Maximum pre-clipping gradient norm</td>
+<td style="text-align: right;">11.0109</td>
+</tr>
+<tr>
+<td>Updated parameter groups</td>
+<td style="text-align: right;">76 / 76</td>
+</tr>
+<tr>
+<td>Peak process GPU memory</td>
+<td style="text-align: right;">586 MiB</td>
+</tr>
+<tr>
+<td>Checkpoint continuation</td>
+<td style="text-align: right;">exact</td>
+</tr>
+</tbody>
+</table>
+<p>The peak GPU allocation was sampled by process ID from <code>nvidia-smi</code> every 50 ms during the complete command; 10,093 process-memory samples were collected. Throughput and wall time cover the optimizer loop and exclude initial/final validation, generation, and checkpoint verification.</p>
+<p>Every gradient element is checked for finiteness by <code>Solver</code> before its norm is measured and before clipping or AdamW. The run completed all 2,000 checks, and every final parameter tensor was finite and differed from initialization. The CLI then wrote a generation-specific solver checkpoint and atomically published its data-cursor manifest. An independently initialized <code>Solver</code> and batcher reloaded it, consumed the next batch, took the next optimizer step, and matched the uninterrupted loss, tokens, parameters, AdamW moments, iteration, accumulated gradients, RNG state, and data cursor exactly.</p>
+<p>The fixed-minibatch CUDA overfit gate was also run from this source state:</p>
+<pre><code class="language-text">device=cuda initial_loss=1.39226 final_loss=0.000682308
+</code></pre>
+<p>The full CPU suite passed 48/48 tests, and the full CUDA build passed 83/83 tests before the acceptance run.</p>
+<h2>Generated sample</h2>
+<p>Deterministic token IDs, including the seven-byte prompt:</p>
+<pre><code class="language-text">82,79,77,69,79,58,10,84,104,101,32,116,104,101,32,116,104,101,32,116,104,101,32,116,104,101,32,116,104,101,32,116,104,101,32,116,104,101,32,116,104,101,32,116,104,101,32,116,104,101,32,116,104,101,32,116,104,101,32,116,104,101,32,116,104,101,32,116,104,101,32
+</code></pre>
+<pre><code class="language-text">ROMEO:\nThe the the the the the the the the the the the the the the the
+</code></pre>
+<p>The generated byte stream ends with one ASCII space after the final <code>the</code>.</p>
+<p>This small run demonstrates native training, checkpoint continuation, and generation. It is not a quality claim for the generated prose or evidence for any pretrained model target.</p></main></body></html>

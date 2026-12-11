@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caffe | Caffe</title><style>
+:root { color-scheme: light dark; }
+body { font: 17px/1.6 system-ui, sans-serif; margin: 0 auto; max-width: 74rem; padding: 1rem 2rem 4rem; }
+nav { border-bottom: 1px solid currentColor; padding-bottom: 0.75rem; }
+nav a { margin-right: 1rem; }
+a { color: #2878b5; }
+code, pre { font-family: ui-monospace, monospace; }
+pre { overflow-x: auto; padding: 1rem; }
+table { border-collapse: collapse; }
+th, td { border: 1px solid currentColor; padding: 0.35rem 0.6rem; }
+</style></head>
+<body><nav aria-label="Primary"><a href="/caffe/">Caffe</a><a href="/caffe/build.html">Build</a><a href="/caffe/architecture.html">Architecture</a><a href="https://github.com/timonvbraun/caffe">Source</a></nav><main><h1>Native build</h1>
+<p>The repository root is the only supported CMake entry point. The default build
+is CPU-only and does not discover or require CUDA or any historical Caffe
+dependency.</p>
+<h2>CPU-only build</h2>
+<pre><code class="language-sh">cmake -S . -B build-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-cpu --verbose
+ctest --test-dir build-cpu --output-on-failure
+</code></pre>
+<h2>CUDA prerequisite probe</h2>
+<p>CUDA 12 rejects this host's default GCC 13. Select GCC 12 for C++, CUDA host
+compilation, and NVCC without bypassing CUDA's compiler check:</p>
+<pre><code class="language-sh">CC=/usr/bin/gcc-12 \
+CXX=/usr/bin/g++-12 \
+CUDAHOSTCXX=/usr/bin/g++-12 \
+CUDACXX=/usr/local/cuda-12.0/bin/nvcc \
+  cmake -S . -B build-cuda -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCAFFE_ENABLE_CUDA=ON \
+    -DCAFFE_CUDA_ARCHITECTURES=86
+cmake --build build-cuda --verbose
+ctest --test-dir build-cuda --output-on-failure -V
+</code></pre>
+<p>The CUDA test runs host arithmetic, a CUDA allocation and custom kernel, and
+cuBLAS FP32 and BF16 matrix multiplication. Each numerical result is copied
+back and checked against an independent host-side expected matrix. Any failed
+CUDA or cuBLAS call terminates the probe; there is no CPU fallback.</p>
+<h2>Install</h2>
+<pre><code class="language-sh">cmake --install build-cpu --prefix /path/to/prefix
+</code></pre>
+<p>The install contains the native <code>caffe</code> archive, public Blob and numerical-check
+headers, a <code>CaffeConfig.cmake</code> package exporting <code>Caffe::caffe</code>, and the native
+<code>caffe</code> command. Verify the installed command with:</p>
+<pre><code class="language-sh">/path/to/prefix/bin/caffe --version
+</code></pre></main></body></html>

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caffe modernization | Caffe</title><style>
+:root { color-scheme: light dark; }
+body { font: 17px/1.6 system-ui, sans-serif; margin: 0 auto; max-width: 74rem; padding: 1rem 2rem 4rem; }
+nav { border-bottom: 1px solid currentColor; padding-bottom: 0.75rem; }
+nav a { margin-right: 1rem; }
+a { color: #2878b5; }
+code, pre { font-family: ui-monospace, monospace; }
+pre { overflow-x: auto; padding: 1rem; }
+table { border-collapse: collapse; }
+th, td { border: 1px solid currentColor; padding: 0.35rem 0.6rem; }
+</style></head>
+<body><nav aria-label="Primary"><a href="/caffe/">Caffe</a><a href="/caffe/build.html">Build</a><a href="/caffe/architecture.html">Architecture</a><a href="https://github.com/timonvbraun/caffe">Source</a></nav><main><h1>Caffe</h1>
+<p>This fork is rebuilding <a href="https://github.com/BVLC/caffe">BVLC Caffe</a> around its readable core vocabulary: <code>Blob</code>, <code>Layer</code>, <code>Net</code>, declarative graphs, and explicit solvers. Historical wire compatibility and obsolete dependencies are not goals when they conflict with a small, inspectable native runtime.</p>
+<h2>Current verified surface</h2>
+<p>The repository-root CMake project builds a native library, focused native tests, install/package metadata, and CPU/CUDA backends. The native <code>caffe inspect GRAPH.json</code> command validates a strict schema-v1 graph and prints its named inputs, ordered layers, and outputs. <code>caffe run GRAPH.json --input NAME=VALUE,...</code> executes f32 inputs on the explicitly selected CPU or CUDA backend and prints named outputs; repeatable <code>--inspect BLOB</code> options select named intermediate blobs instead. The CUDA backend executes allocation, custom kernels, and cuBLAS matrix multiplication without CPU fallback.</p>
+<p>The native <code>caffe train tiny-gpt</code> command has trained the canonical 10.8-million-parameter decoder from random initialization for 2,000 updates on an RTX A4500. The authenticated run records improving held-out loss, finite gradients, updates to every parameter group, exact checkpoint continuation, deterministic generation, throughput, and peak GPU memory. See the linked acceptance evidence for the exact command, hashes, and results.</p>
+<p>Pretrained Qwen, Qwen-VL, Gemma, and AlexNet migration remain planned work until their real acceptance commands have run. Tiny fixtures and prerequisite probes are not evidence of pretrained-model support.</p>
+<h2>Documentation</h2>
+<ul>
+<li><a href="build.html">Native build and installation</a></li>
+<li><a href="architecture.html">Architecture and acceptance plan</a></li>
+<li><a href="evidence/tiny-gpt-training.html">Native CUDA Tiny GPT training evidence</a></li>
+<li><a href="evidence/phase0-cuda-probe.html">Phase 0 CUDA probe evidence</a></li>
+<li><a href="https://github.com/timonvbraun/caffe/blob/master/AGENTS.md">Repository operating rules</a></li>
+<li><a href="https://github.com/timonvbraun/caffe/blob/master/CONTRIBUTING.md">Contributing</a></li>
+</ul>
+<h2>Heritage</h2>
+<p>Caffe was created by Yangqing Jia and developed by Berkeley AI Research (BAIR), the Berkeley Vision and Learning Center (BVLC), and community contributors. It is released under the <a href="https://github.com/timonvbraun/caffe/blob/master/LICENSE">BSD 2-Clause license</a>. Historical contributors remain credited in the repository.</p>
+<p>Please cite the original framework when it supports your work:</p>
+<pre><code class="language-bibtex">@article{jia2014caffe,
+  Author = {Jia, Yangqing and Shelhamer, Evan and Donahue, Jeff and Karayev, Sergey and Long, Jonathan and Girshick, Ross and Guadarrama, Sergio and Darrell, Trevor},
+  Journal = {arXiv preprint arXiv:1408.5093},
+  Title = {Caffe: Convolutional Architecture for Fast Feature Embedding},
+  Year = {2014}
+}
+</code></pre></main></body></html>
