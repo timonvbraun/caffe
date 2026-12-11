@@ -1,5 +1,6 @@
 #include "caffe/solver.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -206,6 +207,7 @@ Solver::Solver(Net net, ExecutionContext context,
       optimizer_options_(options.optimizer),
       max_gradient_norm_(options.max_gradient_norm),
       learning_rate_schedule_(options.learning_rate_schedule),
+      gradient_accumulation_steps_(options.gradient_accumulation_steps),
       loss_blob_(std::move(options.loss_blob)) {
   if (parameters_.empty()) {
     throw std::invalid_argument("Solver requires at least one parameter");
@@ -214,6 +216,10 @@ Solver::Solver(Net net, ExecutionContext context,
       (!std::isfinite(*max_gradient_norm_) || *max_gradient_norm_ <= 0.0F)) {
     throw std::invalid_argument(
         "Solver maximum gradient norm must be finite and positive");
+  }
+  if (gradient_accumulation_steps_ == 0) {
+    throw std::invalid_argument(
+        "Solver gradient accumulation steps must be positive");
   }
   if (learning_rate_schedule_ &&
       (learning_rate_schedule_->total_updates == 0 ||
@@ -255,10 +261,17 @@ Solver::Solver(Net net, ExecutionContext context,
     }
     optimizers_.emplace(parameter->first,
                         std::make_unique<AdamW>(options.optimizer));
+    accumulated_gradients_.emplace(
+        parameter->first,
+        std::vector<float>(
+            static_cast<std::size_t>(parameter->second.element_count()), 0.0F));
   }
 }
 
 Blob Solver::step(const std::map<std::string, Blob>& batch) {
+  if (failed_) {
+    throw std::logic_error("Solver is unusable after an optimizer failure");
+  }
   if (iteration_ == std::numeric_limits<std::uint64_t>::max()) {
     throw std::overflow_error("Solver iteration overflow");
   }
@@ -297,6 +310,44 @@ Blob Solver::step(const std::map<std::string, Blob>& batch) {
           parameter.first);
     }
   }
+  const std::uint64_t next_accumulation_step = accumulation_step_ + 1;
+  std::map<std::string, std::vector<float>> prospective =
+      accumulated_gradients_;
+  for (const auto& parameter : parameters_) {
+    Blob host = Blob::allocate_cpu(DType::kFloat32, parameter.second.shape());
+    host.copy_from(gradients.at(parameter.first));
+    const auto* values = static_cast<const float*>(host.cpu_data());
+    std::vector<float>& averaged = prospective.at(parameter.first);
+    for (std::size_t index = 0; index < averaged.size(); ++index) {
+      if (!std::isfinite(values[index])) {
+        throw std::runtime_error("Solver gradient is not finite");
+      }
+      const double next =
+          static_cast<double>(averaged[index]) +
+          (static_cast<double>(values[index]) -
+           static_cast<double>(averaged[index])) /
+              static_cast<double>(next_accumulation_step);
+      averaged[index] = static_cast<float>(next);
+      if (!std::isfinite(averaged[index])) {
+        throw std::runtime_error("Solver accumulated gradient is not finite");
+      }
+    }
+  }
+  if (next_accumulation_step < gradient_accumulation_steps_) {
+    accumulated_gradients_ = std::move(prospective);
+    accumulation_step_ = next_accumulation_step;
+    return loss;
+  }
+  for (const auto& parameter : parameters_) {
+    Blob host = Blob::allocate_cpu(DType::kFloat32, parameter.second.shape());
+    auto* values = static_cast<float*>(host.mutable_cpu_data());
+    const std::vector<float>& averaged = prospective.at(parameter.first);
+    std::copy(averaged.begin(), averaged.end(), values);
+    Blob gradient = Blob::allocate(context_.backend(), context_.device(),
+                                   DType::kFloat32, parameter.second.shape());
+    gradient.copy_from(host);
+    gradients.insert_or_assign(parameter.first, std::move(gradient));
+  }
   if (max_gradient_norm_) {
     double squared_norm = 0.0;
     std::map<std::string, Blob> host_gradients;
@@ -333,21 +384,36 @@ Blob Solver::step(const std::map<std::string, Blob>& batch) {
   }
   const float learning_rate = learning_rate_for_update(
       optimizer_options_, learning_rate_schedule_, iteration_ + 1);
-  for (auto& parameter : parameters_) {
-    optimizers_.at(parameter.first)
-        ->step(context_, parameter.second, gradients.at(parameter.first),
-               learning_rate);
+  try {
+    for (auto& parameter : parameters_) {
+      optimizers_.at(parameter.first)
+          ->step(context_, parameter.second, gradients.at(parameter.first),
+                 learning_rate);
+    }
+  } catch (...) {
+    failed_ = true;
+    throw;
   }
   ++iteration_;
+  accumulation_step_ = 0;
+  for (auto& accumulated : accumulated_gradients_) {
+    std::fill(accumulated.second.begin(), accumulated.second.end(), 0.0F);
+  }
   return loss;
 }
 
 SolverState Solver::state() const {
+  if (failed_) {
+    throw std::logic_error("Solver is unusable after an optimizer failure");
+  }
   SolverState result;
   result.optimizer = optimizer_options_;
   result.max_gradient_norm = max_gradient_norm_;
   result.learning_rate_schedule = learning_rate_schedule_;
+  result.gradient_accumulation_steps = gradient_accumulation_steps_;
   result.iteration = iteration_;
+  result.accumulation_step = accumulation_step_;
+  result.accumulated_gradients = accumulated_gradients_;
   for (const auto& parameter : parameters_) {
     SolverParameterState parameter_state;
     parameter_state.shape = parameter.second.shape();
@@ -366,7 +432,7 @@ SolverState Solver::state() const {
 }
 
 void Solver::load_state(const SolverState& state) {
-  if (iteration_ != 0) {
+  if (failed_ || iteration_ != 0 || accumulation_step_ != 0) {
     throw std::logic_error("Solver state can only be loaded before its first step");
   }
   if (state.optimizer.learning_rate != optimizer_options_.learning_rate ||
@@ -375,13 +441,19 @@ void Solver::load_state(const SolverState& state) {
       state.optimizer.epsilon != optimizer_options_.epsilon ||
       state.optimizer.weight_decay != optimizer_options_.weight_decay ||
       state.max_gradient_norm != max_gradient_norm_ ||
-      !schedules_equal(state.learning_rate_schedule, learning_rate_schedule_)) {
+      !schedules_equal(state.learning_rate_schedule, learning_rate_schedule_) ||
+      state.gradient_accumulation_steps != gradient_accumulation_steps_) {
     throw std::invalid_argument(
         "Solver state options do not match the Solver");
   }
   if (state.parameters.size() != parameters_.size()) {
     throw std::invalid_argument(
         "Solver state parameter names do not match the Solver");
+  }
+  if (state.accumulation_step >= gradient_accumulation_steps_ ||
+      state.accumulated_gradients.size() != parameters_.size()) {
+    throw std::invalid_argument(
+        "Solver state accumulation does not match the Solver");
   }
 
   std::map<std::string, std::unique_ptr<AdamW>> loaded_optimizers;
@@ -393,6 +465,21 @@ void Solver::load_state(const SolverState& state) {
     }
     const std::size_t element_count =
         static_cast<std::size_t>(parameter.second.element_count());
+    const auto accumulated = state.accumulated_gradients.find(parameter.first);
+    if (accumulated == state.accumulated_gradients.end() ||
+        accumulated->second.size() != element_count) {
+      throw std::invalid_argument(
+          "Solver state accumulated gradient does not match its parameter: " +
+          parameter.first);
+    }
+    for (float value : accumulated->second) {
+      if (!std::isfinite(value) ||
+          (state.accumulation_step == 0 && value != 0.0F)) {
+        throw std::invalid_argument(
+            "Solver state has an invalid accumulated gradient: " +
+            parameter.first);
+      }
+    }
     if (saved->second.shape != parameter.second.shape() ||
         saved->second.values.size() != element_count) {
       throw std::invalid_argument(
@@ -414,6 +501,8 @@ void Solver::load_state(const SolverState& state) {
     loaded_optimizers.emplace(parameter.first, std::move(optimizer));
   }
 
+  std::map<std::string, std::vector<float>> loaded_accumulated_gradients =
+      state.accumulated_gradients;
   std::map<std::string, Blob> loaded_parameters;
   for (const auto& parameter : parameters_) {
     const SolverParameterState& saved = state.parameters.at(parameter.first);
@@ -432,9 +521,14 @@ void Solver::load_state(const SolverState& state) {
   }
   optimizers_ = std::move(loaded_optimizers);
   iteration_ = state.iteration;
+  accumulation_step_ = state.accumulation_step;
+  accumulated_gradients_ = std::move(loaded_accumulated_gradients);
 }
 
 const Blob& Solver::parameter(std::string_view name) const {
+  if (failed_) {
+    throw std::logic_error("Solver is unusable after an optimizer failure");
+  }
   const auto found = parameters_.find(std::string(name));
   if (found == parameters_.end()) {
     throw std::out_of_range("Solver has no parameter named: " +

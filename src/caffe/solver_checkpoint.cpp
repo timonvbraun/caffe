@@ -22,7 +22,7 @@ namespace caffe {
 namespace {
 
 constexpr std::array<unsigned char, 8> kMagic = {'C', 'A', 'F', 'F',
-                                                  'E', 'S', 'V', '2'};
+                                                  'E', 'S', 'V', '3'};
 constexpr std::uint64_t kMaximumDimensions = 64;
 constexpr std::uint64_t kMaximumNameBytes = 1U << 20U;
 constexpr std::uint64_t kMaximumCheckpointBytes = 1ULL << 30U;
@@ -337,6 +337,17 @@ void write_solver_state(CheckpointWriter& writer, const SolverState& state) {
     write_values(writer, parameter.second.values);
     write_optimizer_state(writer, parameter.second.optimizer);
   }
+  writer.u64(state.gradient_accumulation_steps);
+  writer.u64(state.accumulation_step);
+  writer.u64(state.accumulated_gradients.size());
+  for (const auto& gradient : state.accumulated_gradients) {
+    if (gradient.first.empty() || gradient.first.size() > kMaximumNameBytes) {
+      throw std::runtime_error("Solver checkpoint has an invalid parameter name");
+    }
+    writer.u64(gradient.first.size());
+    writer.bytes(gradient.first.data(), gradient.first.size());
+    write_values(writer, gradient.second);
+  }
 }
 
 SolverState read_solver_state(CheckpointReader& reader) {
@@ -394,6 +405,38 @@ SolverState read_solver_state(CheckpointReader& reader) {
     parameter.optimizer = read_optimizer_state(reader, budget);
     if (!state.parameters.emplace(std::move(name), std::move(parameter)).second) {
       throw std::runtime_error("Solver checkpoint has duplicate parameters");
+    }
+  }
+  state.gradient_accumulation_steps = reader.u64();
+  state.accumulation_step = reader.u64();
+  const std::uint64_t accumulated_count = reader.u64();
+  if (state.gradient_accumulation_steps == 0 ||
+      state.accumulation_step >= state.gradient_accumulation_steps ||
+      accumulated_count != parameter_count) {
+    throw std::runtime_error(
+        "Solver checkpoint has invalid gradient accumulation state");
+  }
+  for (std::uint64_t index = 0; index < accumulated_count; ++index) {
+    const std::uint64_t name_size = reader.u64();
+    if (name_size == 0 || name_size > kMaximumNameBytes ||
+        name_size > reader.remaining()) {
+      throw std::runtime_error("Solver checkpoint has an invalid parameter name");
+    }
+    budget.consume(name_size, sizeof(char));
+    std::string name(static_cast<std::size_t>(name_size), '\0');
+    reader.bytes(name.data(), name.size());
+    const auto parameter = state.parameters.find(name);
+    if (parameter == state.parameters.end()) {
+      throw std::runtime_error(
+          "Solver checkpoint has an unknown accumulated gradient");
+    }
+    std::vector<float> values = read_values(
+        reader, budget, shape_element_count(parameter->second.shape));
+    if (!state.accumulated_gradients
+             .emplace(std::move(name), std::move(values))
+             .second) {
+      throw std::runtime_error(
+          "Solver checkpoint has duplicate accumulated gradients");
     }
   }
   if (reader.remaining() != 0) {

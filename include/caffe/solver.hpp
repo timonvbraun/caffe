@@ -62,6 +62,7 @@ struct SolverOptions {
   AdamWOptions optimizer;
   std::optional<float> max_gradient_norm;
   std::optional<LinearWarmupDecaySchedule> learning_rate_schedule;
+  std::uint64_t gradient_accumulation_steps = 1;
 };
 
 struct SolverParameterState {
@@ -74,7 +75,10 @@ struct SolverState {
   AdamWOptions optimizer{};
   std::optional<float> max_gradient_norm;
   std::optional<LinearWarmupDecaySchedule> learning_rate_schedule;
+  std::uint64_t gradient_accumulation_steps = 1;
   std::uint64_t iteration = 0;
+  std::uint64_t accumulation_step = 0;
+  std::map<std::string, std::vector<float>> accumulated_gradients;
   std::map<std::string, SolverParameterState> parameters;
 };
 
@@ -91,6 +95,9 @@ class Solver {
   void save_checkpoint(std::string_view path) const;
   void load_checkpoint(std::string_view path);
   std::uint64_t iteration() const noexcept { return iteration_; }
+  std::uint64_t accumulation_step() const noexcept {
+    return accumulation_step_;
+  }
   const Blob& parameter(std::string_view name) const;
 
  private:
@@ -101,8 +108,12 @@ class Solver {
   AdamWOptions optimizer_options_;
   std::optional<float> max_gradient_norm_;
   std::optional<LinearWarmupDecaySchedule> learning_rate_schedule_;
+  std::uint64_t gradient_accumulation_steps_ = 1;
+  std::uint64_t accumulation_step_ = 0;
+  std::map<std::string, std::vector<float>> accumulated_gradients_;
   std::string loss_blob_;
   std::uint64_t iteration_ = 0;
+  bool failed_ = false;
 };
 
 }  // namespace caffe
