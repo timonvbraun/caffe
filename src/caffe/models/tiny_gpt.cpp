@@ -2,19 +2,102 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
+#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
+
+#include <unistd.h>
 
 namespace caffe {
 namespace {
 
 constexpr std::size_t kMaxTinyGptCorpusBytes = 16U * 1024U * 1024U;
+constexpr std::uintmax_t kMaxTinyGptCheckpointMetadataBytes = 4096;
+
+struct TinyGptCheckpointManifest {
+  std::string generation;
+  TinyGptByteBatcherState batcher;
+};
+
+bool valid_checkpoint_generation(const std::string& generation) {
+  return generation.size() == 6 &&
+         std::all_of(generation.begin(), generation.end(), [](unsigned char c) {
+           return std::isalnum(c) != 0;
+         });
+}
+
+TinyGptCheckpointManifest read_tiny_gpt_checkpoint_manifest(
+    const std::string& path) {
+  std::error_code error;
+  const std::uintmax_t size = std::filesystem::file_size(path, error);
+  if (error) {
+    throw std::runtime_error("Could not open Tiny GPT checkpoint metadata");
+  }
+  if (size > kMaxTinyGptCheckpointMetadataBytes) {
+    throw std::runtime_error(
+        "Tiny GPT checkpoint metadata exceeds its size limit");
+  }
+  std::ifstream input(path, std::ios::binary);
+  std::string bytes(static_cast<std::size_t>(size), '\0');
+  if (!input || (size != 0 &&
+                 !input.read(bytes.data(), static_cast<std::streamsize>(size)))) {
+    throw std::runtime_error("Could not read Tiny GPT checkpoint metadata");
+  }
+  std::istringstream fields(bytes);
+  std::string magic;
+  TinyGptCheckpointManifest manifest;
+  if (!std::getline(fields, magic) ||
+      magic != "CAFFE_TINY_GPT_CHECKPOINT_V2" ||
+      !std::getline(fields, manifest.generation) ||
+      !valid_checkpoint_generation(manifest.generation) ||
+      !std::getline(fields, manifest.batcher.corpus_id) ||
+      manifest.batcher.corpus_id.size() != 64 ||
+      !std::all_of(manifest.batcher.corpus_id.begin(),
+                   manifest.batcher.corpus_id.end(), [](unsigned char c) {
+                     return std::isxdigit(c) != 0;
+                   }) ||
+      !(fields >> manifest.batcher.corpus_size) ||
+      !(fields >> manifest.batcher.batch_size) ||
+      !(fields >> manifest.batcher.context_length) ||
+      !(fields >> manifest.batcher.random_state) ||
+      !(fields >> manifest.batcher.batches_emitted)) {
+    throw std::runtime_error("Tiny GPT checkpoint metadata is invalid");
+  }
+  fields >> std::ws;
+  if (!fields.eof()) {
+    throw std::runtime_error("Tiny GPT checkpoint metadata has trailing data");
+  }
+  return manifest;
+}
+
+void write_all(int descriptor, const std::string& content) {
+  std::size_t offset = 0;
+  while (offset < content.size()) {
+    const ssize_t written =
+        ::write(descriptor, content.data() + offset, content.size() - offset);
+    if (written < 0) {
+      if (errno == EINTR) continue;
+      throw std::runtime_error("Could not write Tiny GPT checkpoint metadata");
+    }
+    if (written == 0) {
+      throw std::runtime_error("Could not write Tiny GPT checkpoint metadata");
+    }
+    offset += static_cast<std::size_t>(written);
+  }
+  if (::fsync(descriptor) != 0) {
+    throw std::runtime_error("Could not sync Tiny GPT checkpoint metadata");
+  }
+}
 
 void add_parameter(TinyGptDefinition& model, std::string name,
                    std::vector<std::int64_t> shape) {
@@ -338,6 +421,80 @@ void restore_tiny_gpt_training_state(
   }
   solver.load_state(state.solver);
   batcher.load_state(state.batcher);
+}
+
+void save_tiny_gpt_checkpoint(const Solver& solver,
+                              const TinyGptByteBatcher& batcher,
+                              const std::string& path) {
+  if (path.empty()) {
+    throw std::invalid_argument("Tiny GPT checkpoint path must not be empty");
+  }
+  std::string old_generation;
+  try {
+    old_generation = read_tiny_gpt_checkpoint_manifest(path).generation;
+  } catch (const std::exception&) {
+  }
+
+  std::string temporary = path + ".manifest.XXXXXX";
+  std::vector<char> template_bytes(temporary.begin(), temporary.end());
+  template_bytes.push_back('\0');
+  int descriptor = ::mkstemp(template_bytes.data());
+  if (descriptor < 0) {
+    throw std::runtime_error("Could not create Tiny GPT checkpoint metadata");
+  }
+  temporary = template_bytes.data();
+  const std::string generation = temporary.substr(temporary.size() - 6);
+  const std::string solver_path = path + ".solver." + generation;
+  try {
+    solver.save_checkpoint(solver_path);
+    const TinyGptByteBatcherState state = batcher.state();
+    std::ostringstream content;
+    content << "CAFFE_TINY_GPT_CHECKPOINT_V2\n"
+            << generation << '\n'
+            << state.corpus_id << '\n'
+            << state.corpus_size << '\n'
+            << state.batch_size << '\n'
+            << state.context_length << '\n'
+            << state.random_state << '\n'
+            << state.batches_emitted << '\n';
+    write_all(descriptor, content.str());
+    if (::close(descriptor) != 0) {
+      descriptor = -1;
+      throw std::runtime_error("Could not close Tiny GPT checkpoint metadata");
+    }
+    descriptor = -1;
+    std::error_code error;
+    std::filesystem::rename(temporary, path, error);
+    if (error) {
+      throw std::runtime_error(
+          "Could not publish Tiny GPT checkpoint metadata: " +
+          error.message());
+    }
+  } catch (...) {
+    if (descriptor >= 0) ::close(descriptor);
+    std::filesystem::remove(temporary);
+    std::filesystem::remove(solver_path);
+    throw;
+  }
+  if (!old_generation.empty() && old_generation != generation) {
+    std::filesystem::remove(path + ".solver." + old_generation);
+  }
+}
+
+void load_tiny_gpt_checkpoint(Solver& solver, TinyGptByteBatcher& batcher,
+                              const std::string& path) {
+  const TinyGptCheckpointManifest manifest =
+      read_tiny_gpt_checkpoint_manifest(path);
+  const TinyGptByteBatcherState expected = batcher.state();
+  if (manifest.batcher.corpus_id != expected.corpus_id ||
+      manifest.batcher.corpus_size != expected.corpus_size ||
+      manifest.batcher.batch_size != expected.batch_size ||
+      manifest.batcher.context_length != expected.context_length) {
+    throw std::invalid_argument(
+        "Tiny GPT checkpoint does not match its corpus or dimensions");
+  }
+  solver.load_checkpoint(path + ".solver." + manifest.generation);
+  batcher.load_state(manifest.batcher);
 }
 
 float evaluate_tiny_gpt_loss(Solver& solver, TinyGptByteBatcher& batcher,

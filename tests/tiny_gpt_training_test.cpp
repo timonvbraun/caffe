@@ -141,7 +141,10 @@ int main(int argc, char** argv) {
             << " initial_loss=" << initial_loss
             << " final_loss=" << final_loss << '\n';
   if (!std::isfinite(initial_loss) || !std::isfinite(final_loss) ||
-      final_loss >= 0.1F || solver.iteration() != 600) {
+      !solver.last_gradient_norm().has_value() ||
+      !std::isfinite(*solver.last_gradient_norm()) ||
+      *solver.last_gradient_norm() <= 0.0F || final_loss >= 0.1F ||
+      solver.iteration() != 600) {
     return EXIT_FAILURE;
   }
   for (const auto& parameter : initial_parameters) {

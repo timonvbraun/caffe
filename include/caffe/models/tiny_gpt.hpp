@@ -83,6 +83,11 @@ TinyGptTrainingState capture_tiny_gpt_training_state(
 void restore_tiny_gpt_training_state(
     Solver& solver, TinyGptByteBatcher& batcher,
     const TinyGptTrainingState& state);
+void save_tiny_gpt_checkpoint(const Solver& solver,
+                              const TinyGptByteBatcher& batcher,
+                              const std::string& path);
+void load_tiny_gpt_checkpoint(Solver& solver, TinyGptByteBatcher& batcher,
+                              const std::string& path);
 float evaluate_tiny_gpt_loss(Solver& solver, TinyGptByteBatcher& batcher,
                              const ExecutionContext& context,
                              std::uint64_t batch_count);

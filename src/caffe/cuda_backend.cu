@@ -1,5 +1,6 @@
 #include "caffe/backend.hpp"
 
+#include <cublas_v2.h>
 #include <cuda_runtime.h>
 
 #include <algorithm>
@@ -21,6 +22,75 @@ void check_cuda(cudaError_t status, const char* operation) {
                              cudaGetErrorString(status));
   }
 }
+
+void check_cublas(cublasStatus_t status, const char* operation) {
+  if (status != CUBLAS_STATUS_SUCCESS) {
+    throw std::runtime_error(std::string(operation) + ": cuBLAS status " +
+                             std::to_string(static_cast<int>(status)));
+  }
+}
+
+class CublasHandle final {
+ public:
+  explicit CublasHandle(std::int32_t device) {
+    check_cuda(cudaSetDevice(device), "cudaSetDevice");
+    check_cublas(cublasCreate(&handle_), "cublasCreate");
+    try {
+      check_cublas(cublasSetPointerMode(handle_, CUBLAS_POINTER_MODE_HOST),
+                   "cublasSetPointerMode");
+      check_cublas(cublasSetMathMode(handle_, CUBLAS_PEDANTIC_MATH),
+                   "cublasSetMathMode");
+      check_cublas(cublasSetAtomicsMode(handle_, CUBLAS_ATOMICS_NOT_ALLOWED),
+                   "cublasSetAtomicsMode");
+    } catch (...) {
+      (void)cublasDestroy(handle_);
+      throw;
+    }
+  }
+
+  ~CublasHandle() { (void)cublasDestroy(handle_); }
+  CublasHandle(const CublasHandle&) = delete;
+  CublasHandle& operator=(const CublasHandle&) = delete;
+
+  cublasHandle_t get() const noexcept { return handle_; }
+
+ private:
+  cublasHandle_t handle_ = nullptr;
+};
+
+cublasHandle_t cublas_handle(std::int32_t device) {
+  thread_local std::map<std::int32_t, std::unique_ptr<CublasHandle>> handles;
+  auto& handle = handles[device];
+  if (!handle) {
+    handle = std::make_unique<CublasHandle>(device);
+  }
+  return handle->get();
+}
+
+bool cublas_dimensions_fit(std::uint64_t rows, std::uint64_t input_features,
+                           std::uint64_t output_features) {
+  const auto limit = static_cast<std::uint64_t>(std::numeric_limits<int>::max());
+  return rows != 0 && input_features != 0 && output_features != 0 &&
+         rows <= limit && input_features <= limit && output_features <= limit;
+}
+
+class CudaBuffer final {
+ public:
+  explicit CudaBuffer(std::uint64_t byte_size) {
+    if (byte_size > std::numeric_limits<std::size_t>::max()) {
+      throw std::overflow_error("CUDA temporary allocation exceeds address space");
+    }
+    check_cuda(cudaMalloc(&data_, static_cast<std::size_t>(byte_size)),
+               "cudaMalloc temporary");
+  }
+  ~CudaBuffer() { (void)cudaFree(data_); }
+  CudaBuffer(const CudaBuffer&) = delete;
+  CudaBuffer& operator=(const CudaBuffer&) = delete;
+  void* get() const noexcept { return data_; }
+
+ private:
+  void* data_ = nullptr;
+};
 
 bool storage_ranges_overlap(const Blob& left, const Blob& right) {
   if (left.byte_size() == 0 || right.byte_size() == 0) {
@@ -99,6 +169,16 @@ __global__ void linear_f32_kernel(const float* input, const float* weight,
              weight[out * input_features + in];
     }
     output[index] = sum;
+  }
+}
+
+__global__ void linear_bias_f32_kernel(float* output, const float* bias,
+                                       std::uint64_t output_features,
+                                       std::uint64_t count) {
+  const std::uint64_t index =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    output[index] += bias[index % output_features];
   }
 }
 
@@ -310,6 +390,57 @@ __global__ void gelu_backward_f32_kernel(const float* input,
         0.5F * (1.0F + erff(value * inverse_sqrt_two)) +
         value * expf(-0.5F * value * value) * inverse_sqrt_two_pi;
     input_gradient[index] = output_gradient[index] * derivative;
+  }
+}
+
+__global__ void causal_softmax_f32_kernel(float* probabilities,
+                                           std::uint64_t sequence,
+                                           std::uint64_t count) {
+  const std::uint64_t index =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    const std::uint64_t position = index % sequence;
+    float* row = probabilities + index * sequence;
+    float maximum = -3.402823466e+38F;
+    for (std::uint64_t source = 0; source <= position; ++source) {
+      maximum = fmaxf(maximum, row[source]);
+    }
+    double denominator = 0.0;
+    for (std::uint64_t source = 0; source <= position; ++source) {
+      denominator += exp(static_cast<double>(row[source] - maximum));
+    }
+    for (std::uint64_t source = 0; source <= position; ++source) {
+      row[source] = static_cast<float>(
+          exp(static_cast<double>(row[source] - maximum)) / denominator);
+    }
+    for (std::uint64_t source = position + 1; source < sequence; ++source) {
+      row[source] = 0.0F;
+    }
+  }
+}
+
+__global__ void causal_softmax_backward_f32_kernel(
+    const float* probabilities, float* gradient, std::uint64_t sequence,
+    std::uint64_t count, float scale) {
+  const std::uint64_t index =
+      static_cast<std::uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (index < count) {
+    const std::uint64_t position = index % sequence;
+    const float* probability_row = probabilities + index * sequence;
+    float* gradient_row = gradient + index * sequence;
+    double weighted = 0.0;
+    for (std::uint64_t source = 0; source <= position; ++source) {
+      weighted += static_cast<double>(probability_row[source]) *
+                  gradient_row[source];
+    }
+    for (std::uint64_t source = 0; source <= position; ++source) {
+      gradient_row[source] =
+          scale * probability_row[source] *
+          (gradient_row[source] - static_cast<float>(weighted));
+    }
+    for (std::uint64_t source = position + 1; source < sequence; ++source) {
+      gradient_row[source] = 0.0F;
+    }
   }
 }
 
@@ -666,20 +797,48 @@ class CudaLinearKernel final : public PreparedKernel {
     if (count == 0) {
       return;
     }
+    const std::uint64_t input_features =
+        static_cast<std::uint64_t>(request_.input_shapes[1][1]);
+    const std::uint64_t output_features =
+        static_cast<std::uint64_t>(request_.input_shapes[1][0]);
+    const std::uint64_t rows = count / output_features;
     constexpr unsigned int threads = 256;
     const std::uint64_t block_count = (count + threads - 1) / threads;
     if (block_count > std::numeric_limits<unsigned int>::max()) {
       throw std::overflow_error("Linear v1 CUDA launch exceeds grid limit");
     }
-    linear_f32_kernel<<<static_cast<unsigned int>(block_count), threads>>>(
-        static_cast<const float*>(inputs[0]->data(request_.device)),
-        static_cast<const float*>(inputs[1]->data(request_.device)),
-        biased ? static_cast<const float*>(inputs[2]->data(request_.device))
-               : nullptr,
-        static_cast<float*>(outputs[0]->mutable_data(request_.device)),
-        static_cast<std::uint64_t>(request_.input_shapes[1][1]),
-        static_cast<std::uint64_t>(request_.input_shapes[1][0]), count);
-    check_cuda(cudaGetLastError(), "Linear v1 CUDA launch");
+    if (cublas_dimensions_fit(rows, input_features, output_features)) {
+      const float alpha = 1.0F;
+      const float beta = 0.0F;
+      check_cublas(
+          cublasSgemm(
+              cublas_handle(request_.device.ordinal), CUBLAS_OP_T, CUBLAS_OP_N,
+              static_cast<int>(output_features), static_cast<int>(rows),
+              static_cast<int>(input_features), &alpha,
+              static_cast<const float*>(inputs[1]->data(request_.device)),
+              static_cast<int>(input_features),
+              static_cast<const float*>(inputs[0]->data(request_.device)),
+              static_cast<int>(input_features), &beta,
+              static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+              static_cast<int>(output_features)),
+          "Linear v1 cuBLAS GEMM");
+      if (biased) {
+        linear_bias_f32_kernel<<<static_cast<unsigned int>(block_count), threads>>>(
+            static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+            static_cast<const float*>(inputs[2]->data(request_.device)),
+            output_features, count);
+        check_cuda(cudaGetLastError(), "Linear v1 CUDA bias launch");
+      }
+    } else {
+      linear_f32_kernel<<<static_cast<unsigned int>(block_count), threads>>>(
+          static_cast<const float*>(inputs[0]->data(request_.device)),
+          static_cast<const float*>(inputs[1]->data(request_.device)),
+          biased ? static_cast<const float*>(inputs[2]->data(request_.device))
+                 : nullptr,
+          static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+          input_features, output_features, count);
+      check_cuda(cudaGetLastError(), "Linear v1 CUDA launch");
+    }
   }
 
  private:
@@ -758,7 +917,39 @@ class CudaLinearBackwardKernel final : public PreparedKernel {
       throw std::overflow_error("LinearBackward v1 CUDA launch exceeds grid limit");
     }
     const std::size_t output_gradient_index = biased ? 3 : 2;
-    if (input_count != 0) {
+    const bool use_cublas =
+        cublas_dimensions_fit(rows, input_features, output_features);
+    if (use_cublas) {
+      const float alpha = 1.0F;
+      const float beta = 0.0F;
+      cublasHandle_t handle = cublas_handle(request_.device.ordinal);
+      check_cublas(
+          cublasSgemm(
+              handle, CUBLAS_OP_N, CUBLAS_OP_N,
+              static_cast<int>(input_features), static_cast<int>(rows),
+              static_cast<int>(output_features), &alpha,
+              static_cast<const float*>(inputs[1]->data(request_.device)),
+              static_cast<int>(input_features),
+              static_cast<const float*>(
+                  inputs[output_gradient_index]->data(request_.device)),
+              static_cast<int>(output_features), &beta,
+              static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+              static_cast<int>(input_features)),
+          "LinearBackward v1 cuBLAS input-gradient GEMM");
+      check_cublas(
+          cublasSgemm(
+              handle, CUBLAS_OP_N, CUBLAS_OP_T,
+              static_cast<int>(input_features),
+              static_cast<int>(output_features), static_cast<int>(rows), &alpha,
+              static_cast<const float*>(inputs[0]->data(request_.device)),
+              static_cast<int>(input_features),
+              static_cast<const float*>(
+                  inputs[output_gradient_index]->data(request_.device)),
+              static_cast<int>(output_features), &beta,
+              static_cast<float*>(outputs[1]->mutable_data(request_.device)),
+              static_cast<int>(input_features)),
+          "LinearBackward v1 cuBLAS weight-gradient GEMM");
+    } else if (input_count != 0) {
       linear_backward_input_f32_kernel<<<
           static_cast<unsigned int>(input_blocks), threads>>>(
           static_cast<const float*>(inputs[1]->data(request_.device)),
@@ -769,7 +960,7 @@ class CudaLinearBackwardKernel final : public PreparedKernel {
       check_cuda(cudaGetLastError(),
                  "LinearBackward v1 CUDA input-gradient launch");
     }
-    if (weight_count != 0) {
+    if (!use_cublas && weight_count != 0) {
       linear_backward_weight_f32_kernel<<<
           static_cast<unsigned int>(weight_blocks), threads>>>(
           static_cast<const float*>(inputs[0]->data(request_.device)),
@@ -1210,20 +1401,62 @@ class CudaCausalSelfAttentionKernel final : public PreparedKernel {
     const std::uint64_t width =
         static_cast<std::uint64_t>(request_.input_shapes[0][3]);
     const std::uint64_t count = inputs[0]->element_count() / width;
+    const std::uint64_t batch_count = count / sequence;
     constexpr unsigned int threads = 128;
     const std::uint64_t block_count = (count + threads - 1) / threads;
     if (block_count > std::numeric_limits<unsigned int>::max()) {
       throw std::overflow_error(
           "CausalSelfAttention v1 CUDA launch exceeds grid limit");
     }
-    causal_self_attention_f32_kernel<<<
-        static_cast<unsigned int>(block_count), threads>>>(
-        static_cast<const float*>(inputs[0]->data(request_.device)),
-        static_cast<const float*>(inputs[1]->data(request_.device)),
-        static_cast<const float*>(inputs[2]->data(request_.device)),
-        static_cast<float*>(outputs[0]->mutable_data(request_.device)), sequence,
-        width, count);
-    check_cuda(cudaGetLastError(), "CausalSelfAttention v1 CUDA launch");
+    if (!cublas_dimensions_fit(batch_count, sequence, width)) {
+      causal_self_attention_f32_kernel<<<
+          static_cast<unsigned int>(block_count), threads>>>(
+          static_cast<const float*>(inputs[0]->data(request_.device)),
+          static_cast<const float*>(inputs[1]->data(request_.device)),
+          static_cast<const float*>(inputs[2]->data(request_.device)),
+          static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+          sequence, width, count);
+      check_cuda(cudaGetLastError(), "CausalSelfAttention v1 CUDA launch");
+      return;
+    }
+    if (batch_count > std::numeric_limits<std::uint64_t>::max() / sequence /
+                          sequence / sizeof(float)) {
+      throw std::overflow_error("CausalSelfAttention temporary size overflow");
+    }
+    CudaBuffer probabilities_buffer(batch_count * sequence * sequence *
+                                    sizeof(float));
+    auto* probabilities = static_cast<float*>(probabilities_buffer.get());
+    const float scale = 1.0F / std::sqrt(static_cast<float>(width));
+    const float one = 1.0F;
+    const float zero = 0.0F;
+    cublasHandle_t handle = cublas_handle(request_.device.ordinal);
+    check_cublas(
+        cublasSgemmStridedBatched(
+            handle, CUBLAS_OP_T, CUBLAS_OP_N, static_cast<int>(sequence),
+            static_cast<int>(sequence), static_cast<int>(width), &scale,
+            static_cast<const float*>(inputs[1]->data(request_.device)),
+            static_cast<int>(width), static_cast<long long>(sequence * width),
+            static_cast<const float*>(inputs[0]->data(request_.device)),
+            static_cast<int>(width), static_cast<long long>(sequence * width),
+            &zero, probabilities, static_cast<int>(sequence),
+            static_cast<long long>(sequence * sequence),
+            static_cast<int>(batch_count)),
+        "CausalSelfAttention v1 cuBLAS score GEMM");
+    causal_softmax_f32_kernel<<<static_cast<unsigned int>(block_count), threads>>>(
+        probabilities, sequence, count);
+    check_cuda(cudaGetLastError(), "CausalSelfAttention v1 CUDA softmax launch");
+    check_cublas(
+        cublasSgemmStridedBatched(
+            handle, CUBLAS_OP_N, CUBLAS_OP_N, static_cast<int>(width),
+            static_cast<int>(sequence), static_cast<int>(sequence), &one,
+            static_cast<const float*>(inputs[2]->data(request_.device)),
+            static_cast<int>(width), static_cast<long long>(sequence * width),
+            probabilities, static_cast<int>(sequence),
+            static_cast<long long>(sequence * sequence), &zero,
+            static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+            static_cast<int>(width), static_cast<long long>(sequence * width),
+            static_cast<int>(batch_count)),
+        "CausalSelfAttention v1 cuBLAS output GEMM");
   }
 
  private:
@@ -1280,24 +1513,110 @@ class CudaCausalSelfAttentionBackwardKernel final : public PreparedKernel {
         static_cast<std::uint64_t>(request_.input_shapes[0][3]);
     const std::uint64_t rows =
         inputs[0]->element_count() / (sequence * width);
-    constexpr unsigned int threads = 64;
+    constexpr unsigned int threads = 128;
     const std::uint64_t block_count = (rows + threads - 1) / threads;
     if (block_count > std::numeric_limits<unsigned int>::max()) {
       throw std::overflow_error(
           "CausalSelfAttentionBackward v1 CUDA launch exceeds grid limit");
     }
-    causal_self_attention_backward_f32_kernel<<<
-        static_cast<unsigned int>(block_count), threads>>>(
-        static_cast<const float*>(inputs[0]->data(request_.device)),
-        static_cast<const float*>(inputs[1]->data(request_.device)),
-        static_cast<const float*>(inputs[2]->data(request_.device)),
-        static_cast<const float*>(inputs[3]->data(request_.device)),
-        static_cast<float*>(outputs[0]->mutable_data(request_.device)),
-        static_cast<float*>(outputs[1]->mutable_data(request_.device)),
-        static_cast<float*>(outputs[2]->mutable_data(request_.device)), sequence,
-        width, rows);
+    if (!cublas_dimensions_fit(rows, sequence, width)) {
+      causal_self_attention_backward_f32_kernel<<<
+          static_cast<unsigned int>(block_count), threads>>>(
+          static_cast<const float*>(inputs[0]->data(request_.device)),
+          static_cast<const float*>(inputs[1]->data(request_.device)),
+          static_cast<const float*>(inputs[2]->data(request_.device)),
+          static_cast<const float*>(inputs[3]->data(request_.device)),
+          static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+          static_cast<float*>(outputs[1]->mutable_data(request_.device)),
+          static_cast<float*>(outputs[2]->mutable_data(request_.device)),
+          sequence, width, rows);
+      check_cuda(cudaGetLastError(),
+                 "CausalSelfAttentionBackward v1 CUDA launch");
+      return;
+    }
+    if (rows > std::numeric_limits<std::uint64_t>::max() / sequence / sequence /
+                   (2U * sizeof(float))) {
+      throw std::overflow_error(
+          "CausalSelfAttentionBackward temporary size overflow");
+    }
+    const std::uint64_t matrix_count = rows * sequence * sequence;
+    CudaBuffer temporary_buffer(matrix_count * 2U * sizeof(float));
+    auto* probabilities = static_cast<float*>(temporary_buffer.get());
+    float* score_gradient = probabilities + matrix_count;
+    const float scale = 1.0F / std::sqrt(static_cast<float>(width));
+    const float one = 1.0F;
+    const float zero = 0.0F;
+    cublasHandle_t handle = cublas_handle(request_.device.ordinal);
+    const auto vector_stride = static_cast<long long>(sequence * width);
+    const auto matrix_stride = static_cast<long long>(sequence * sequence);
+    const int batch_count = static_cast<int>(rows);
+    check_cublas(
+        cublasSgemmStridedBatched(
+            handle, CUBLAS_OP_T, CUBLAS_OP_N, static_cast<int>(sequence),
+            static_cast<int>(sequence), static_cast<int>(width), &scale,
+            static_cast<const float*>(inputs[1]->data(request_.device)),
+            static_cast<int>(width), vector_stride,
+            static_cast<const float*>(inputs[0]->data(request_.device)),
+            static_cast<int>(width), vector_stride, &zero, probabilities,
+            static_cast<int>(sequence), matrix_stride, batch_count),
+        "CausalSelfAttentionBackward v1 cuBLAS score GEMM");
+    const std::uint64_t softmax_count = rows * sequence;
+    const std::uint64_t softmax_blocks =
+        (softmax_count + threads - 1) / threads;
+    if (softmax_blocks > std::numeric_limits<unsigned int>::max()) {
+      throw std::overflow_error(
+          "CausalSelfAttentionBackward softmax launch exceeds grid limit");
+    }
+    causal_softmax_f32_kernel<<<static_cast<unsigned int>(softmax_blocks),
+                                threads>>>(probabilities, sequence,
+                                           softmax_count);
     check_cuda(cudaGetLastError(),
-               "CausalSelfAttentionBackward v1 CUDA launch");
+               "CausalSelfAttentionBackward v1 CUDA softmax launch");
+    check_cublas(
+        cublasSgemmStridedBatched(
+            handle, CUBLAS_OP_N, CUBLAS_OP_T, static_cast<int>(width),
+            static_cast<int>(sequence), static_cast<int>(sequence), &one,
+            static_cast<const float*>(inputs[3]->data(request_.device)),
+            static_cast<int>(width), vector_stride, probabilities,
+            static_cast<int>(sequence), matrix_stride, &zero,
+            static_cast<float*>(outputs[2]->mutable_data(request_.device)),
+            static_cast<int>(width), vector_stride, batch_count),
+        "CausalSelfAttentionBackward v1 cuBLAS value-gradient GEMM");
+    check_cublas(
+        cublasSgemmStridedBatched(
+            handle, CUBLAS_OP_T, CUBLAS_OP_N, static_cast<int>(sequence),
+            static_cast<int>(sequence), static_cast<int>(width), &one,
+            static_cast<const float*>(inputs[2]->data(request_.device)),
+            static_cast<int>(width), vector_stride,
+            static_cast<const float*>(inputs[3]->data(request_.device)),
+            static_cast<int>(width), vector_stride, &zero, score_gradient,
+            static_cast<int>(sequence), matrix_stride, batch_count),
+        "CausalSelfAttentionBackward v1 cuBLAS probability-gradient GEMM");
+    causal_softmax_backward_f32_kernel<<<
+        static_cast<unsigned int>(softmax_blocks), threads>>>(
+        probabilities, score_gradient, sequence, softmax_count, scale);
+    check_cuda(cudaGetLastError(),
+               "CausalSelfAttentionBackward v1 CUDA softmax-gradient launch");
+    check_cublas(
+        cublasSgemmStridedBatched(
+            handle, CUBLAS_OP_N, CUBLAS_OP_N, static_cast<int>(width),
+            static_cast<int>(sequence), static_cast<int>(sequence), &one,
+            static_cast<const float*>(inputs[1]->data(request_.device)),
+            static_cast<int>(width), vector_stride, score_gradient,
+            static_cast<int>(sequence), matrix_stride, &zero,
+            static_cast<float*>(outputs[0]->mutable_data(request_.device)),
+            static_cast<int>(width), vector_stride, batch_count),
+        "CausalSelfAttentionBackward v1 cuBLAS query-gradient GEMM");
+    check_cublas(
+        cublasSgemmStridedBatched(
+            handle, CUBLAS_OP_N, CUBLAS_OP_T, static_cast<int>(width),
+            static_cast<int>(sequence), static_cast<int>(sequence), &one,
+            static_cast<const float*>(inputs[0]->data(request_.device)),
+            static_cast<int>(width), vector_stride, score_gradient,
+            static_cast<int>(sequence), matrix_stride, &zero,
+            static_cast<float*>(outputs[1]->mutable_data(request_.device)),
+            static_cast<int>(width), vector_stride, batch_count),
+        "CausalSelfAttentionBackward v1 cuBLAS key-gradient GEMM");
   }
 
  private:

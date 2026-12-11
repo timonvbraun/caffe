@@ -96,6 +96,9 @@ class Solver {
   void save_checkpoint(std::string_view path) const;
   void load_checkpoint(std::string_view path);
   std::uint64_t iteration() const noexcept { return iteration_; }
+  const std::optional<float>& last_gradient_norm() const noexcept {
+    return last_gradient_norm_;
+  }
   std::uint64_t accumulation_step() const noexcept {
     return accumulation_step_;
   }
@@ -108,6 +111,7 @@ class Solver {
   std::map<std::string, std::unique_ptr<AdamW>> optimizers_;
   AdamWOptions optimizer_options_;
   std::optional<float> max_gradient_norm_;
+  std::optional<float> last_gradient_norm_;
   std::optional<LinearWarmupDecaySchedule> learning_rate_schedule_;
   std::uint64_t gradient_accumulation_steps_ = 1;
   std::uint64_t accumulation_step_ = 0;

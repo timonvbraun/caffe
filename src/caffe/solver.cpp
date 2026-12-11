@@ -366,6 +366,10 @@ Blob Solver::step(const std::map<std::string, Blob>& batch) {
       throw std::runtime_error("Solver gradient norm is not finite");
     }
     const double norm = std::sqrt(squared_norm);
+    last_gradient_norm_ = static_cast<float>(norm);
+    if (!std::isfinite(*last_gradient_norm_)) {
+      throw std::runtime_error("Solver gradient norm exceeds f32 range");
+    }
     if (norm > static_cast<double>(*max_gradient_norm_)) {
       const float scale =
           static_cast<float>(static_cast<double>(*max_gradient_norm_) / norm);
