@@ -143,6 +143,26 @@ std::string sha256(const std::vector<std::uint8_t>& bytes) {
 
 }  // namespace
 
+TinyGptCorpusSplit split_tiny_gpt_corpus(
+    const std::vector<std::uint8_t>& corpus) {
+  if (corpus.size() < 2) {
+    throw std::invalid_argument(
+        "Tiny GPT corpus must contain training and validation bytes");
+  }
+  const std::size_t training_size =
+      (corpus.size() / 10U) * 9U + (corpus.size() % 10U) * 9U / 10U;
+  if (training_size == 0 || training_size == corpus.size()) {
+    throw std::invalid_argument(
+        "Tiny GPT corpus must contain training and validation bytes");
+  }
+  TinyGptCorpusSplit split;
+  split.training.bytes.assign(corpus.begin(), corpus.begin() + training_size);
+  split.validation.bytes.assign(corpus.begin() + training_size, corpus.end());
+  split.training.corpus_id = sha256(split.training.bytes);
+  split.validation.corpus_id = sha256(split.validation.bytes);
+  return split;
+}
+
 TinyGptByteBatcher::TinyGptByteBatcher(std::vector<std::uint8_t> corpus,
                                        std::string corpus_id,
                                        std::int64_t batch_size,

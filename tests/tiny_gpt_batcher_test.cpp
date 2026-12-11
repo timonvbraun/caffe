@@ -34,6 +34,23 @@ int main(int argc, char** argv) {
   const std::string corpus_id =
       "5b7d294f9aad6850368d978da69622874053873110aa4d8c69d572422fb31e82";
 
+  const caffe::TinyGptCorpusSplit split =
+      caffe::split_tiny_gpt_corpus(corpus);
+  if (split.training.bytes !=
+          std::vector<std::uint8_t>({10, 11, 12, 13, 14, 15, 16}) ||
+      split.validation.bytes != std::vector<std::uint8_t>({17}) ||
+      split.training.corpus_id !=
+          "bab54b33ed64711b3ae523f6d718551f7f599cbca0b88e937f24c857e04b5995" ||
+      split.validation.corpus_id !=
+          "4a64a107f0cb32536e5bce6c98c393db21cca7f4ea187ba8c4dca8b51d4ea80a") {
+    return EXIT_FAILURE;
+  }
+  try {
+    (void)caffe::split_tiny_gpt_corpus({1});
+    return EXIT_FAILURE;
+  } catch (const std::invalid_argument&) {
+  }
+
   caffe::TinyGptByteBatcher first(corpus, corpus_id, 2, 3, 1729);
   caffe::TinyGptByteBatcher same(corpus, corpus_id, 2, 3, 1729);
   const auto first_batch = first.next(context);
