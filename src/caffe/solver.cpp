@@ -6,6 +6,50 @@
 #include <stdexcept>
 
 namespace caffe {
+namespace {
+
+float learning_rate_for_update(
+    const AdamWOptions& optimizer,
+    const std::optional<LinearWarmupDecaySchedule>& schedule,
+    std::uint64_t update) {
+  if (!schedule) {
+    return optimizer.learning_rate;
+  }
+  double learning_rate = 0.0;
+  if (schedule->warmup_updates != 0 && update <= schedule->warmup_updates) {
+    learning_rate = static_cast<double>(optimizer.learning_rate) *
+                    static_cast<double>(update) /
+                    static_cast<double>(schedule->warmup_updates);
+  } else if (update >= schedule->total_updates) {
+    learning_rate = schedule->final_learning_rate;
+  } else {
+    const double progress =
+        static_cast<double>(update - schedule->warmup_updates) /
+        static_cast<double>(schedule->total_updates -
+                            schedule->warmup_updates);
+    learning_rate =
+        static_cast<double>(optimizer.learning_rate) +
+        (static_cast<double>(schedule->final_learning_rate) -
+         static_cast<double>(optimizer.learning_rate)) *
+            progress;
+  }
+  const float result = static_cast<float>(learning_rate);
+  return result == 0.0F ? std::numeric_limits<float>::denorm_min() : result;
+}
+
+bool schedules_equal(
+    const std::optional<LinearWarmupDecaySchedule>& left,
+    const std::optional<LinearWarmupDecaySchedule>& right) {
+  if (left.has_value() != right.has_value()) {
+    return false;
+  }
+  return !left ||
+         (left->warmup_updates == right->warmup_updates &&
+          left->total_updates == right->total_updates &&
+          left->final_learning_rate == right->final_learning_rate);
+}
+
+}  // namespace
 
 AdamW::AdamW(AdamWOptions options) : options_(options) {
   if (!std::isfinite(options_.learning_rate) ||
@@ -20,7 +64,12 @@ AdamW::AdamW(AdamWOptions options) : options_(options) {
 }
 
 void AdamW::step(const ExecutionContext& context, Blob& parameter,
-                 const Blob& gradient) {
+                 const Blob& gradient, std::optional<float> learning_rate) {
+  const float step_learning_rate = learning_rate.value_or(options_.learning_rate);
+  if (!std::isfinite(step_learning_rate) || step_learning_rate <= 0.0F) {
+    throw std::invalid_argument(
+        "AdamW step learning rate must be finite and positive");
+  }
   if (parameter.dtype() != DType::kFloat32 ||
       gradient.dtype() != DType::kFloat32 ||
       parameter.shape() != gradient.shape() ||
@@ -87,7 +136,7 @@ void AdamW::step(const ExecutionContext& context, Blob& parameter,
       context.device(),
       ExecutionMode::kTraining,
       true,
-      {{"learning_rate", options_.learning_rate},
+      {{"learning_rate", step_learning_rate},
        {"beta1", options_.beta1},
        {"beta2", options_.beta2},
        {"epsilon", options_.epsilon},
@@ -156,6 +205,7 @@ Solver::Solver(Net net, ExecutionContext context,
       parameters_(std::move(parameters)),
       optimizer_options_(options.optimizer),
       max_gradient_norm_(options.max_gradient_norm),
+      learning_rate_schedule_(options.learning_rate_schedule),
       loss_blob_(std::move(options.loss_blob)) {
   if (parameters_.empty()) {
     throw std::invalid_argument("Solver requires at least one parameter");
@@ -164,6 +214,17 @@ Solver::Solver(Net net, ExecutionContext context,
       (!std::isfinite(*max_gradient_norm_) || *max_gradient_norm_ <= 0.0F)) {
     throw std::invalid_argument(
         "Solver maximum gradient norm must be finite and positive");
+  }
+  if (learning_rate_schedule_ &&
+      (learning_rate_schedule_->total_updates == 0 ||
+       learning_rate_schedule_->warmup_updates >=
+           learning_rate_schedule_->total_updates ||
+       !std::isfinite(learning_rate_schedule_->final_learning_rate) ||
+       learning_rate_schedule_->final_learning_rate <= 0.0F ||
+       learning_rate_schedule_->final_learning_rate >
+           optimizer_options_.learning_rate)) {
+    throw std::invalid_argument(
+        "Solver learning-rate schedule is outside its valid range");
   }
   const auto& definition = net_.definition();
   if (definition.outputs.size() != 1 || definition.outputs[0] != loss_blob_) {
@@ -270,9 +331,12 @@ Blob Solver::step(const std::map<std::string, Blob>& batch) {
       }
     }
   }
+  const float learning_rate = learning_rate_for_update(
+      optimizer_options_, learning_rate_schedule_, iteration_ + 1);
   for (auto& parameter : parameters_) {
     optimizers_.at(parameter.first)
-        ->step(context_, parameter.second, gradients.at(parameter.first));
+        ->step(context_, parameter.second, gradients.at(parameter.first),
+               learning_rate);
   }
   ++iteration_;
   return loss;
@@ -282,6 +346,7 @@ SolverState Solver::state() const {
   SolverState result;
   result.optimizer = optimizer_options_;
   result.max_gradient_norm = max_gradient_norm_;
+  result.learning_rate_schedule = learning_rate_schedule_;
   result.iteration = iteration_;
   for (const auto& parameter : parameters_) {
     SolverParameterState parameter_state;
@@ -309,7 +374,8 @@ void Solver::load_state(const SolverState& state) {
       state.optimizer.beta2 != optimizer_options_.beta2 ||
       state.optimizer.epsilon != optimizer_options_.epsilon ||
       state.optimizer.weight_decay != optimizer_options_.weight_decay ||
-      state.max_gradient_norm != max_gradient_norm_) {
+      state.max_gradient_norm != max_gradient_norm_ ||
+      !schedules_equal(state.learning_rate_schedule, learning_rate_schedule_)) {
     throw std::invalid_argument(
         "Solver state options do not match the Solver");
   }

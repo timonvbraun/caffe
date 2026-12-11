@@ -194,8 +194,8 @@ int main(int argc, char** argv) {
   {
     std::fstream file(negative_shape,
                       std::ios::binary | std::ios::in | std::ios::out);
-    // Header(41), parameter count(8), name size(8), "weight"(6), rank(8).
-    write_u64(file, 71, std::numeric_limits<std::uint64_t>::max());
+    // Header(42), parameter count(8), name size(8), "weight"(6), rank(8).
+    write_u64(file, 72, std::numeric_limits<std::uint64_t>::max());
   }
   try {
     untouched.load_checkpoint(negative_shape.string());
@@ -214,7 +214,7 @@ int main(int argc, char** argv) {
   {
     std::fstream file(inconsistent_shape,
                       std::ios::binary | std::ios::in | std::ios::out);
-    write_u64(file, 87, 2);
+    write_u64(file, 88, 2);
   }
   try {
     untouched.load_checkpoint(inconsistent_shape.string());
@@ -233,7 +233,7 @@ int main(int argc, char** argv) {
     std::fstream file(oversized_tensor,
                       std::ios::binary | std::ios::in | std::ios::out);
     // The parameter value count follows its two-dimensional shape.
-    write_u64(file, 87, (1ULL << 27U) + 1ULL);
+    write_u64(file, 88, (1ULL << 27U) + 1ULL);
   }
   try {
     untouched.load_checkpoint(oversized_tensor.string());
@@ -268,7 +268,7 @@ int main(int argc, char** argv) {
   {
     std::fstream file(too_many_parameters,
                       std::ios::binary | std::ios::in | std::ios::out);
-    write_u64(file, 41, (1ULL << 16U) + 1ULL);
+    write_u64(file, 42, (1ULL << 16U) + 1ULL);
   }
   std::filesystem::resize_file(too_many_parameters, 16ULL * 1024ULL * 1024ULL);
   try {

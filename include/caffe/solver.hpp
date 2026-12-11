@@ -36,7 +36,8 @@ class AdamW {
   AdamW& operator=(const AdamW&) = delete;
 
   void step(const ExecutionContext& context, Blob& parameter,
-            const Blob& gradient);
+            const Blob& gradient,
+            std::optional<float> learning_rate = std::nullopt);
   AdamWState state() const;
   void load_state(const AdamWState& state);
   std::uint64_t step_count() const noexcept { return step_count_; }
@@ -50,10 +51,17 @@ class AdamW {
   std::optional<AdamWState> loaded_state_;
 };
 
+struct LinearWarmupDecaySchedule {
+  std::uint64_t warmup_updates;
+  std::uint64_t total_updates;
+  float final_learning_rate;
+};
+
 struct SolverOptions {
   std::string loss_blob;
   AdamWOptions optimizer;
   std::optional<float> max_gradient_norm;
+  std::optional<LinearWarmupDecaySchedule> learning_rate_schedule;
 };
 
 struct SolverParameterState {
@@ -65,6 +73,7 @@ struct SolverParameterState {
 struct SolverState {
   AdamWOptions optimizer{};
   std::optional<float> max_gradient_norm;
+  std::optional<LinearWarmupDecaySchedule> learning_rate_schedule;
   std::uint64_t iteration = 0;
   std::map<std::string, SolverParameterState> parameters;
 };
@@ -91,6 +100,7 @@ class Solver {
   std::map<std::string, std::unique_ptr<AdamW>> optimizers_;
   AdamWOptions optimizer_options_;
   std::optional<float> max_gradient_norm_;
+  std::optional<LinearWarmupDecaySchedule> learning_rate_schedule_;
   std::string loss_blob_;
   std::uint64_t iteration_ = 0;
 };

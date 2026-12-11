@@ -22,7 +22,7 @@ namespace caffe {
 namespace {
 
 constexpr std::array<unsigned char, 8> kMagic = {'C', 'A', 'F', 'F',
-                                                  'E', 'S', 'V', '1'};
+                                                  'E', 'S', 'V', '2'};
 constexpr std::uint64_t kMaximumDimensions = 64;
 constexpr std::uint64_t kMaximumNameBytes = 1U << 20U;
 constexpr std::uint64_t kMaximumCheckpointBytes = 1ULL << 30U;
@@ -318,6 +318,12 @@ void write_solver_state(CheckpointWriter& writer, const SolverState& state) {
   if (state.max_gradient_norm) {
     writer.f32(*state.max_gradient_norm);
   }
+  writer.u8(state.learning_rate_schedule ? 1U : 0U);
+  if (state.learning_rate_schedule) {
+    writer.u64(state.learning_rate_schedule->warmup_updates);
+    writer.u64(state.learning_rate_schedule->total_updates);
+    writer.f32(state.learning_rate_schedule->final_learning_rate);
+  }
   writer.u64(state.iteration);
   writer.u64(state.parameters.size());
   for (const auto& parameter : state.parameters) {
@@ -353,6 +359,14 @@ SolverState read_solver_state(CheckpointReader& reader) {
   }
   if (has_maximum_norm != 0U) {
     state.max_gradient_norm = reader.f32();
+  }
+  const std::uint8_t has_learning_rate_schedule = reader.u8();
+  if (has_learning_rate_schedule > 1U) {
+    throw std::runtime_error("Solver checkpoint has an invalid option flag");
+  }
+  if (has_learning_rate_schedule != 0U) {
+    state.learning_rate_schedule = LinearWarmupDecaySchedule{
+        reader.u64(), reader.u64(), reader.f32()};
   }
   state.iteration = reader.u64();
 
