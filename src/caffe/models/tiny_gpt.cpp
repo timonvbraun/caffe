@@ -288,6 +288,28 @@ void restore_tiny_gpt_training_state(
   batcher.load_state(state.batcher);
 }
 
+float evaluate_tiny_gpt_loss(Solver& solver, TinyGptByteBatcher& batcher,
+                             const ExecutionContext& context,
+                             std::uint64_t batch_count) {
+  if (batch_count == 0) {
+    throw std::invalid_argument(
+        "Tiny GPT evaluation requires at least one batch");
+  }
+  double mean = 0.0;
+  for (std::uint64_t batch = 0; batch < batch_count; ++batch) {
+    const Blob loss = solver.evaluate(batcher.next(context));
+    Blob host = Blob::allocate_cpu(DType::kFloat32, {});
+    host.copy_from(loss);
+    const float value = *static_cast<const float*>(host.cpu_data());
+    if (!std::isfinite(value)) {
+      throw std::runtime_error("Tiny GPT evaluation loss is not finite");
+    }
+    mean += (static_cast<double>(value) - mean) /
+            static_cast<double>(batch + 1);
+  }
+  return static_cast<float>(mean);
+}
+
 TinyGptDefinition make_tiny_gpt_definition(const TinyGptConfig& config) {
   if (config.vocabulary_size <= 0 || config.context_length <= 0 ||
       config.width <= 0 || config.heads <= 0 || config.mlp_width <= 0 ||

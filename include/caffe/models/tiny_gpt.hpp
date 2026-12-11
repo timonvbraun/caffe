@@ -73,6 +73,9 @@ TinyGptTrainingState capture_tiny_gpt_training_state(
 void restore_tiny_gpt_training_state(
     Solver& solver, TinyGptByteBatcher& batcher,
     const TinyGptTrainingState& state);
+float evaluate_tiny_gpt_loss(Solver& solver, TinyGptByteBatcher& batcher,
+                             const ExecutionContext& context,
+                             std::uint64_t batch_count);
 
 TinyGptCorpusSplit split_tiny_gpt_corpus(
     const std::vector<std::uint8_t>& corpus);

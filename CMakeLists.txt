@@ -251,6 +251,11 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(tiny_gpt_resume_test PRIVATE caffe)
   add_test(NAME tiny_gpt_resume_cpu COMMAND tiny_gpt_resume_test)
 
+  add_executable(tiny_gpt_evaluation_test tests/tiny_gpt_evaluation_test.cpp)
+  target_compile_features(tiny_gpt_evaluation_test PRIVATE cxx_std_17)
+  target_link_libraries(tiny_gpt_evaluation_test PRIVATE caffe)
+  add_test(NAME tiny_gpt_evaluation_cpu COMMAND tiny_gpt_evaluation_test)
+
   add_executable(net_json_test tests/net_json_test.cpp)
   target_compile_features(net_json_test PRIVATE cxx_std_17)
   target_link_libraries(net_json_test PRIVATE caffe)
@@ -358,6 +363,9 @@ if(CAFFE_BUILD_TESTS)
     add_test(NAME tiny_gpt_batcher_cuda COMMAND tiny_gpt_batcher_test --cuda)
 
     add_test(NAME tiny_gpt_resume_cuda COMMAND tiny_gpt_resume_test --cuda)
+
+    add_test(NAME tiny_gpt_evaluation_cuda
+      COMMAND tiny_gpt_evaluation_test --cuda)
 
     add_test(NAME net_json_cuda COMMAND net_json_test --cuda)
 
