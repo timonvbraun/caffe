@@ -37,3 +37,29 @@ build/caffe inspect-safetensors /path/to/qwen3-0.6b-caffe/weights-00001-of-00002
 ```
 
 This conversion capability is not yet a Qwen inference support claim. Native tokenizer parity, Qwen3 operators, prefill/decode cache behavior, reference parity, and deterministic text generation remain required before the model is supported.
+
+## Experimental Qwen3 evidence-checker checkpoint
+
+`tools/qwen3_text_progress.py` preserves unfinished evidence-checking work. It is
+**not an approved acceptance checker and must not be used to claim Qwen support**.
+Its command-line entry point deliberately emits all seven criteria as false,
+without reading evidence, building code, or executing inference. There is no CLI
+switch to enable the draft evaluator. The continuation remains paused.
+
+Internal functions and their tests are retained for reassessment, not as proof
+of native model execution. Known unresolved defects are:
+
+- a CUDA-allocating replay program can satisfy the draft's fixed-output checks;
+- the reported GPU model name is not independently bound to the observed UUID;
+- the isolated build does not receive authenticated source-commit metadata.
+
+The existing positive evaluator test mocks the runtime report and therefore does
+not exercise these trust boundaries. Passing this suite proves only the tested
+helper behavior. A separate regression ensures the public CLI cannot publish
+success even if the draft evaluator returns all true.
+
+This checkpoint preserves work; it does not advance the Qwen inference milestone.
+The product goal remains pinned real-checkpoint conversion followed by native
+C++ inference, reference parity, deterministic generation, and measured CUDA
+execution. Fixing or replacing this experimental checker is not a prerequisite
+to implementing and directly testing the missing runtime behavior.

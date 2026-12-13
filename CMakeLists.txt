@@ -86,6 +86,11 @@ if(CAFFE_BUILD_TESTS)
             --converter ${CMAKE_CURRENT_SOURCE_DIR}/tools/convert_qwen3.py
             --caffe $<TARGET_FILE:caffe_cli>)
 
+  add_test(NAME qwen3_acceptance_progress
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/qwen3_acceptance_progress_test.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/qwen3_text_progress.py)
+
   add_executable(numeric_check_test tests/numeric_check_test.cpp)
   target_compile_features(numeric_check_test PRIVATE cxx_std_17)
   target_link_libraries(numeric_check_test PRIVATE caffe)
