@@ -27,7 +27,12 @@ class SafetensorsFile {
   const std::vector<SafetensorInfo>& tensors() const noexcept;
   const std::map<std::string, std::string>& metadata() const noexcept;
   const SafetensorInfo& tensor(std::string_view name) const;
+  // Preserve the stored dtype and payload bits.
   Blob load_cpu(std::string_view name) const;
+  // Explicit owned CPU FP32 materialization. Accept only F32 and BF16;
+  // BF16 expands exactly (including non-finite bit patterns). Other dtypes
+  // throw std::invalid_argument. Missing names throw std::out_of_range.
+  Blob load_f32_cpu(std::string_view name) const;
 
  private:
   struct State;

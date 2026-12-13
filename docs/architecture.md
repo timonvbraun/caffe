@@ -198,6 +198,14 @@ Conversion rules:
 
 Download and conversion are separate commands. Converters operate offline on local, hash-verified sources.
 
+Runtime ingestion keeps `SafetensorsFile::load_cpu(name)` dtype-preserving.
+`load_f32_cpu(name)` explicitly materializes an owned CPU FP32 Blob from F32
+(bit-preserving) or BF16 (exact expansion); all other stored dtypes are rejected.
+There is no implicit device transfer or converter payload expansion. This first
+Qwen3 ingestion slice is tested with existing CPU/CUDA Embedding execution and
+source-byte expectations from a real converted tensor; it does not implement
+Qwen3 model execution. See [execution evidence](evidence/qwen3-f32-ingestion.md).
+
 ## Text and image components
 
 Tokenization and preprocessing are model code, not wrappers.

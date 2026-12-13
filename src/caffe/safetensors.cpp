@@ -515,4 +515,23 @@ Blob SafetensorsFile::load_cpu(std::string_view name) const {
   return result;
 }
 
+Blob SafetensorsFile::load_f32_cpu(std::string_view name) const {
+  const SafetensorInfo& info = tensor(name);
+  if (info.dtype == DType::kFloat32) return load_cpu(name);
+  if (info.dtype != DType::kBFloat16) {
+    throw std::invalid_argument(
+        "Safetensors load_f32_cpu requires F32 or BF16: " + std::string(name));
+  }
+  // Reuse the checked, dtype-preserving reader and its host-endian guard.
+  const Blob source = load_cpu(name);
+  Blob result = Blob::allocate_cpu(DType::kFloat32, info.shape);
+  const auto* words = static_cast<const std::uint16_t*>(source.cpu_data());
+  auto* values = static_cast<float*>(result.mutable_cpu_data());
+  for (std::uint64_t i = 0; i < result.element_count(); ++i) {
+    const std::uint32_t bits = static_cast<std::uint32_t>(words[i]) << 16U;
+    std::memcpy(values + i, &bits, sizeof(bits));
+  }
+  return result;
+}
+
 }  // namespace caffe

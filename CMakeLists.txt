@@ -75,6 +75,14 @@ if(CAFFE_BUILD_TESTS)
   target_link_libraries(safetensors_test PRIVATE caffe)
   add_test(NAME safetensors COMMAND safetensors_test)
 
+  add_executable(safetensors_f32_test tests/safetensors_f32_test.cpp)
+  target_compile_features(safetensors_f32_test PRIVATE cxx_std_17)
+  target_link_libraries(safetensors_f32_test PRIVATE caffe)
+  add_test(NAME safetensors_f32_cpu COMMAND safetensors_f32_test cpu)
+  if(CAFFE_ENABLE_CUDA)
+    add_test(NAME safetensors_f32_cuda COMMAND safetensors_f32_test cuda)
+  endif()
+
   add_executable(safetensors_cli_test tests/safetensors_cli_test.cpp)
   target_compile_features(safetensors_cli_test PRIVATE cxx_std_17)
   add_test(NAME safetensors_cli
