@@ -45,6 +45,12 @@ implementation worker's mutation scope:
 - `/home/timonbraun/.hermes/caffe-acceptance/controller.py`: independent
   foreground-authorized handoff process; not a scheduled worker.
 - `lineage.json`, `controller-events.jsonl`: retained operational lineage.
+- `/home/timonbraun/.hermes/scripts/caffe_acceptance/stageNN/`: complete
+  exact-hash copies of frozen verifier source/fixtures admitted by the scheduler.
+  These are not wrappers around mutable repository checkers. Scheduler progress
+  scripts must resolve under `~/.hermes/scripts`; authoring paths are not valid
+  execution paths. The initial blocked activation consumed one attempt before
+  any product agent started; that failed ledger record and budget charge remain.
 
 Implementation workers MAY read contracts and run probes. They MUST NOT edit
 external verifier source, expectations, manifests, controller, current contract,
