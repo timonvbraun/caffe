@@ -35,6 +35,11 @@ class SafetensorsFile {
   Blob load_f32_cpu(std::string_view name) const;
 
  private:
+  friend class Qwen3Bundle;
+  // Bundle verification uses the same retained descriptor as materialization.
+  void verify_integrity(std::uint64_t size, const std::string& sha256) const;
+  bool equal_payload(std::string_view name, const SafetensorsFile& other,
+                     std::string_view other_name) const;
   struct State;
   explicit SafetensorsFile(std::shared_ptr<State> state);
   std::shared_ptr<State> state_;

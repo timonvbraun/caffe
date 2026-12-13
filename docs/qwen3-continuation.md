@@ -23,6 +23,29 @@ passed. Synthetic harness tests are not real-model acceptance.
 
 ## Authorized continuation and lineage
 
+### Bounded stage02 implementation handoff
+
+The native `Qwen3Bundle` API now validates converter-v1 configuration, complete
+BF16 inventory, index/manifest/shard agreement, all output sizes and hashes, and
+both stored tied-embedding payloads at open. FP32 binding is lazy and cached;
+both tied names and repeated loads share owned storage that survives the bundle.
+See [stage02 execution evidence](evidence/qwen3-bundle-ingestion.md) for the
+observed red/green sequence, frozen probe result and full CPU/CUDA suites.
+All twelve frozen stage02 criteria passed; CPU-only and CUDA-build suites passed
+54/54 and 90/90 tests respectively. This establishes ingestion only, not Qwen
+model execution.
+
+The implementation originated as a delegated uncommitted handoff over
+`d1675444f`. The continuation reconciled that handoff and independently reran the
+54-test CPU and 90-test CUDA suites, both passing. Independent Astra review
+(session `20261213_044136_75d765`, verified `openai-codex/gpt-6-astra`) found no
+blocking logic or security defects. No scheduler or frozen-acceptance source
+files were edited, and no successor work was started. The external controller
+remains authoritative for stage admission; do not advance it based on this
+document.
+
+### Retained operational lineage
+
 Historical job `f93fbe3bda1d` remains disabled. Its stored `fire_claim` is present
 and null. Public exact-owner release requires a real matching owner; recovery
 only addresses abandoned active ledger attempts, whereas this job's only known
@@ -68,8 +91,10 @@ execution evidence. Intermediate success is not full-goal acceptance.
 ## Dependency order and engineering gates
 
 1. Done: explicit BF16/F32 materialization and existing layer consumption.
-2. Strict native bundle/model inventory, hashes, names/shapes/dtypes and tied
-   embeddings. Read the external stage02 contract before choosing the API.
+2. Implemented and independently reviewed: strict native bundle/model inventory,
+   hashes, names/shapes/dtypes and tied embeddings, through the frozen stage02 API.
+   See the bounded handoff and execution evidence above; external stage admission
+   and immutable release approval are separate gates.
 3. RMSNorm and per-head Q/K normalization.
 4. RoPE.
 5. GQA with 16 Q heads, 8 KV heads, head_dim 128; Q width 2048 differs from hidden

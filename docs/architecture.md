@@ -206,6 +206,23 @@ Qwen3 ingestion slice is tested with existing CPU/CUDA Embedding execution and
 source-byte expectations from a real converted tensor; it does not implement
 Qwen3 model execution. See [execution evidence](evidence/qwen3-f32-ingestion.md).
 
+`Qwen3Bundle` (`caffe/models/qwen3.hpp`) adds strict native converter-v1 bundle
+ingestion: `open(directory)`, `tensors()`, and `load_f32_cpu(name)`. Open validates
+the complete dense configuration, config-derived BF16 inventory, index/shard and
+manifest agreement, output sizes/SHA-256, and both stored tied-embedding payloads
+before returning. Q width is `num_attention_heads * head_dim`, independently of
+hidden width. Serialized aliases/transforms remain unsupported (empty arrays).
+Provenance is validated as data, not authenticated by a repository-name allowlist.
+
+Hashing and tied-payload comparison use bounded buffers. Open does not materialize
+FP32 weights; individual loads use the existing safetensors conversion and cache
+owned CPU FP32 Blobs. Repeated loads, bundle copies, and both tied names share
+storage; returned Blobs outlive the bundle. Shards retain the file descriptors used
+for integrity verification. Bundle files must remain immutable while in use;
+the unsigned manifest supplies consistency checks, not adversarial authentication.
+No graph execution, tokenizer, Qwen operators, logits, or decode is added here.
+See [bounded ingestion evidence](evidence/qwen3-bundle-ingestion.md).
+
 ## Text and image components
 
 Tokenization and preprocessing are model code, not wrappers.

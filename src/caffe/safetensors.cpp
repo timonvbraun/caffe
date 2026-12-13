@@ -1,4 +1,6 @@
 #include "caffe/safetensors.hpp"
+#include "json.hpp"
+#include "sha256.hpp"
 
 #include <algorithm>
 #include <array>
@@ -29,14 +31,8 @@ constexpr std::size_t kMaxMembers = 4096U;
 constexpr std::size_t kMaxArrayElements = 16384U;
 constexpr std::size_t kMaxRank = 32U;
 
-enum class Kind { kNull, kBoolean, kNumber, kString, kArray, kObject };
-struct Value {
-  Kind kind = Kind::kNull;
-  bool boolean = false;
-  std::string text;
-  std::vector<Value> array;
-  std::map<std::string, Value> object;
-};
+using detail::Kind;
+using detail::Value;
 
 [[noreturn]] void fail(const std::string& message) {
   throw std::invalid_argument("Invalid safetensors file: " + message);
@@ -381,6 +377,22 @@ void read_exact(int fd, void* destination, std::uint64_t bytes, std::uint64_t of
 
 }  // namespace
 
+detail::Value detail::parse_json(std::string_view input) {
+  if (input.size() > kMaxHeaderBytes) fail("JSON exceeds 16 MiB");
+  return Parser(input).parse();
+}
+
+std::string detail::read_json_bytes(const std::string& path) {
+  FileDescriptor file(path);
+  struct stat status {};
+  if (::fstat(file.get(), &status) != 0 || !S_ISREG(status.st_mode) ||
+      status.st_size < 0 || static_cast<std::uint64_t>(status.st_size) > kMaxHeaderBytes)
+    fail("missing, non-regular or oversized JSON: " + path);
+  std::string bytes(static_cast<std::size_t>(status.st_size), '\0');
+  read_exact(file.get(), bytes.data(), bytes.size(), 0);
+  return bytes;
+}
+
 struct SafetensorsFile::State {
   std::shared_ptr<FileDescriptor> file;
   std::uint64_t payload_offset = 0;
@@ -484,6 +496,33 @@ SafetensorsFile SafetensorsFile::open(const std::string& path) {
 
 const std::vector<SafetensorInfo>& SafetensorsFile::tensors() const noexcept {
   return state_->tensors;
+}
+void SafetensorsFile::verify_integrity(std::uint64_t size, const std::string& sha256) const {
+  struct stat status {};
+  if (::fstat(state_->file->get(), &status) != 0 || status.st_size < 0 ||
+      static_cast<std::uint64_t>(status.st_size) != size) fail("shard size mismatch");
+  const auto actual = detail::sha256(size, [&](std::uint64_t offset, std::uint8_t* data,
+                                             std::size_t count) {
+    read_exact(state_->file->get(), data, count, offset);
+  });
+  if (actual != sha256) fail("shard SHA-256 mismatch");
+}
+bool SafetensorsFile::equal_payload(std::string_view name, const SafetensorsFile& other,
+                                    std::string_view other_name) const {
+  const auto& left = tensor(name);
+  const auto& right = other.tensor(other_name);
+  if (left.dtype != right.dtype || left.shape != right.shape || left.byte_size != right.byte_size)
+    return false;
+  std::array<std::byte, 65536> a{}, b{};
+  for (std::uint64_t offset = 0; offset < left.byte_size;) {
+    const auto count = std::min<std::uint64_t>(a.size(), left.byte_size - offset);
+    read_exact(state_->file->get(), a.data(), count, state_->payload_offset + left.data_offset + offset);
+    read_exact(other.state_->file->get(), b.data(), count,
+               other.state_->payload_offset + right.data_offset + offset);
+    if (std::memcmp(a.data(), b.data(), count) != 0) return false;
+    offset += count;
+  }
+  return true;
 }
 const std::map<std::string, std::string>& SafetensorsFile::metadata() const noexcept {
   return state_->metadata;

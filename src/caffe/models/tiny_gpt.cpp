@@ -1,4 +1,5 @@
 #include "caffe/models/tiny_gpt.hpp"
+#include "../sha256.hpp"
 
 #include <algorithm>
 #include <array>
@@ -129,8 +130,10 @@ std::uint32_t rotate_right(std::uint32_t value, unsigned int count) {
   return (value >> count) | (value << (32U - count));
 }
 
-std::string sha256(const std::vector<std::uint8_t>& bytes) {
-  constexpr std::array<std::uint32_t, 64> constants = {
+}  // namespace
+
+std::string detail::sha256(std::uint64_t size, const HashReader& read) {
+  constexpr std::uint32_t constants[64] = {
       0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U,
       0x3956c25bU, 0x59f111f1U, 0x923f82a4U, 0xab1c5ed5U,
       0xd807aa98U, 0x12835b01U, 0x243185beU, 0x550c7dc3U,
@@ -147,28 +150,36 @@ std::string sha256(const std::vector<std::uint8_t>& bytes) {
       0x391c0cb3U, 0x4ed8aa4aU, 0x5b9cca4fU, 0x682e6ff3U,
       0x748f82eeU, 0x78a5636fU, 0x84c87814U, 0x8cc70208U,
       0x90befffaU, 0xa4506cebU, 0xbef9a3f7U, 0xc67178f2U};
-  std::array<std::uint32_t, 8> hash = {
+  std::uint32_t hash[8] = {
       0x6a09e667U, 0xbb67ae85U, 0x3c6ef372U, 0xa54ff53aU,
       0x510e527fU, 0x9b05688cU, 0x1f83d9abU, 0x5be0cd19U};
-  if (bytes.size() > std::numeric_limits<std::uint64_t>::max() / 8U) {
-    throw std::length_error("Tiny GPT corpus is too large to hash");
+  if (size > std::numeric_limits<std::uint64_t>::max() / 8U) {
+    throw std::length_error("Input is too large to hash");
   }
-  const std::uint64_t bit_length =
-      static_cast<std::uint64_t>(bytes.size()) * 8U;
-  const std::size_t full_block_count = bytes.size() / 64U;
-  const std::size_t tail_size = bytes.size() % 64U;
+  const std::uint64_t bit_length = size * 8U;
+  const std::uint64_t full_block_count = size / 64U;
+  const std::size_t tail_size = size % 64U;
   const std::size_t padding_block_count = tail_size <= 55U ? 1U : 2U;
-  const std::size_t block_count = full_block_count + padding_block_count;
-  for (std::size_t block = 0; block < block_count; ++block) {
-    std::array<std::uint32_t, 64> words{};
+  const std::uint64_t block_count = full_block_count + padding_block_count;
+  // Raw fixed arrays keep the compression loop efficient even in an
+  // unoptimized native build; std::array indexing otherwise adds calls in
+  // every SHA round. Storage and algorithm are unchanged.
+  constexpr std::size_t buffer_size = 65536;
+  std::uint8_t buffer[buffer_size]{};
+  for (std::uint64_t block = 0; block < block_count; ++block) {
+    const auto position = block * 64U;
+    if (position % buffer_size == 0 && position < size)
+      read(position, buffer, static_cast<std::size_t>(
+          std::min<std::uint64_t>(buffer_size, size - position)));
+    std::uint32_t words[64]{};
     for (std::size_t offset = 0; offset < 64; ++offset) {
       std::uint8_t byte = 0;
       if (block < full_block_count) {
-        byte = bytes[block * 64U + offset];
+        byte = buffer[(block * 64U + offset) % buffer_size];
       } else {
         const std::size_t padding_block = block - full_block_count;
         if (padding_block == 0 && offset < tail_size) {
-          byte = bytes[full_block_count * 64U + offset];
+          byte = buffer[(full_block_count * 64U + offset) % buffer_size];
         } else if (padding_block == 0 && offset == tail_size) {
           byte = 0x80U;
         } else if (padding_block + 1U == padding_block_count &&
@@ -181,7 +192,7 @@ std::string sha256(const std::vector<std::uint8_t>& bytes) {
       words[offset / 4U] |=
           static_cast<std::uint32_t>(byte) << ((3U - offset % 4U) * 8U);
     }
-    for (std::size_t index = 16; index < words.size(); ++index) {
+    for (std::size_t index = 16; index < 64; ++index) {
       const std::uint32_t s0 = rotate_right(words[index - 15], 7U) ^
                                rotate_right(words[index - 15], 18U) ^
                                (words[index - 15] >> 3U);
@@ -190,8 +201,9 @@ std::string sha256(const std::vector<std::uint8_t>& bytes) {
                                (words[index - 2] >> 10U);
       words[index] = words[index - 16] + s0 + words[index - 7] + s1;
     }
-    std::array<std::uint32_t, 8> work = hash;
-    for (std::size_t index = 0; index < words.size(); ++index) {
+    std::uint32_t work[8];
+    std::copy_n(hash, 8, work);
+    for (std::size_t index = 0; index < 64; ++index) {
       const std::uint32_t s1 = rotate_right(work[4], 6U) ^
                                rotate_right(work[4], 11U) ^
                                rotate_right(work[4], 25U);
@@ -212,19 +224,27 @@ std::string sha256(const std::vector<std::uint8_t>& bytes) {
       work[4] += temporary1;
       work[0] = temporary1 + temporary2;
     }
-    for (std::size_t index = 0; index < hash.size(); ++index) {
+    for (std::size_t index = 0; index < 8; ++index) {
       hash[index] += work[index];
     }
   }
   constexpr char hex[] = "0123456789abcdef";
   std::string result(64, '0');
-  for (std::size_t word = 0; word < hash.size(); ++word) {
+  for (std::size_t word = 0; word < 8; ++word) {
     for (std::size_t nibble = 0; nibble < 8; ++nibble) {
       result[word * 8U + nibble] =
           hex[(hash[word] >> ((7U - nibble) * 4U)) & 0xfU];
     }
   }
   return result;
+}
+
+namespace {
+std::string sha256(const std::vector<std::uint8_t>& bytes) {
+  return detail::sha256(bytes.size(), [&](std::uint64_t offset, std::uint8_t* data,
+                                         std::size_t count) {
+    std::copy_n(bytes.data() + offset, count, data);
+  });
 }
 
 }  // namespace

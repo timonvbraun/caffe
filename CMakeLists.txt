@@ -14,6 +14,7 @@ add_library(caffe STATIC
   src/caffe/blob.cpp
   src/caffe/layer.cpp
   src/caffe/models/tiny_gpt.cpp
+  src/caffe/models/qwen3.cpp
   src/caffe/net.cpp
   src/caffe/net_json.cpp
   src/caffe/numeric_check.cpp
@@ -74,6 +75,12 @@ if(CAFFE_BUILD_TESTS)
   target_compile_features(safetensors_test PRIVATE cxx_std_17)
   target_link_libraries(safetensors_test PRIVATE caffe)
   add_test(NAME safetensors COMMAND safetensors_test)
+
+  add_executable(qwen3_bundle_test tests/qwen3_bundle_test.cpp)
+  target_link_libraries(qwen3_bundle_test PRIVATE caffe)
+  add_test(NAME qwen3_bundle COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/qwen3_bundle_test.py
+    $<TARGET_FILE:qwen3_bundle_test>)
 
   add_executable(safetensors_f32_test tests/safetensors_f32_test.cpp)
   target_compile_features(safetensors_f32_test PRIVATE cxx_std_17)
@@ -465,7 +472,7 @@ install(FILES
   include/caffe/safetensors.hpp
   include/caffe/solver.hpp
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/caffe)
-install(FILES include/caffe/models/tiny_gpt.hpp
+install(FILES include/caffe/models/tiny_gpt.hpp include/caffe/models/qwen3.hpp
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/caffe/models)
 install(EXPORT CaffeTargets
   FILE CaffeTargets.cmake
