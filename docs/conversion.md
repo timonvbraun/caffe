@@ -44,7 +44,8 @@ This conversion capability is not yet a Qwen inference support claim. Native tok
 **not an approved acceptance checker and must not be used to claim Qwen support**.
 Its command-line entry point deliberately emits all seven criteria as false,
 without reading evidence, building code, or executing inference. There is no CLI
-switch to enable the draft evaluator. The continuation remains paused.
+switch to enable the draft evaluator. Native Qwen work proceeds through separately
+reviewed behavioral milestones; this draft checker is not their authority.
 
 Internal functions and their tests are retained for reassessment, not as proof
 of native model execution. Known unresolved defects are:

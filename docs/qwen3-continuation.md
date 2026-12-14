@@ -29,7 +29,7 @@ The native `Qwen3Bundle` API now validates converter-v1 configuration, complete
 BF16 inventory, index/manifest/shard agreement, all output sizes and hashes, and
 both stored tied-embedding payloads at open. FP32 binding is lazy and cached;
 both tied names and repeated loads share owned storage that survives the bundle.
-See [stage02 execution evidence](evidence/qwen3-bundle-ingestion.md) for the
+See [stage02 execution evidence](evidence/qwen3-bundle-ingestion.html) for the
 observed red/green sequence, frozen probe result and full CPU/CUDA suites.
 All twelve frozen stage02 criteria passed; CPU-only and CUDA-build suites passed
 54/54 and 90/90 tests respectively. This establishes ingestion only, not Qwen

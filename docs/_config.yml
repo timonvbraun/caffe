@@ -1,3 +1,9 @@
+title: Caffe
+description: A native, inspectable runtime for modern models.
+url: https://timonvbraun.github.io
+baseurl: /caffe
+markdown: kramdown
+
 defaults:
   -
     scope:

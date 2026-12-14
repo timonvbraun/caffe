@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="320" viewBox="0 0 1100 320" role="img" aria-labelledby="title desc">
+<title id="title">Caffe runtime flow</title><desc id="desc">Pinned model graph and bundle flow through native Caffe layers to CPU or CUDA and named outputs.</desc>
+<defs><style>.box{fill:#fff;stroke:#b8c2bc;stroke-width:2}.accent{fill:#dff9ee;stroke:#16a36c;stroke-width:2}.dark{fill:#0d1511;stroke:#0d1511;stroke-width:2}.t{font:600 18px system-ui,sans-serif;fill:#0d0d0d}.s{font:14px system-ui,sans-serif;fill:#59615c}.w{font:600 18px system-ui,sans-serif;fill:#fff}.line{stroke:#16a36c;stroke-width:3;fill:none}.arrow{fill:#16a36c}</style></defs>
+<rect class="box" x="20" y="45" rx="16" width="210" height="95"/><text class="t" x="125" y="82" text-anchor="middle">graph.json</text><text class="s" x="125" y="108" text-anchor="middle">named layers + blobs</text>
+<rect class="box" x="20" y="180" rx="16" width="210" height="95"/><text class="t" x="125" y="217" text-anchor="middle">verified bundle</text><text class="s" x="125" y="243" text-anchor="middle">weights + manifest</text>
+<path class="line" d="M230 92 H300 M230 227 H270 Q300 227 300 197 V160"/><polygon class="arrow" points="300,152 293,166 307,166"/>
+<rect class="accent" x="300" y="92" rx="18" width="240" height="136"/><text class="t" x="420" y="135" text-anchor="middle">Caffe Net</text><text class="s" x="420" y="164" text-anchor="middle">Blob · Layer · parameters</text><text class="s" x="420" y="190" text-anchor="middle">fixed topological order</text>
+<rect class="dark" x="620" y="40" rx="16" width="200" height="100"/><text class="w" x="720" y="82" text-anchor="middle">CPU backend</text><text class="s" style="fill:#b9c8c0" x="720" y="109" text-anchor="middle">correctness reference</text>
+<rect class="dark" x="620" y="180" rx="16" width="200" height="100"/><text class="w" x="720" y="222" text-anchor="middle">CUDA backend</text><text class="s" style="fill:#b9c8c0" x="720" y="249" text-anchor="middle">kernels + cuBLAS</text>
+<path class="line" d="M540 160 H580 V90 H620 M580 160 V230 H620"/><polygon class="arrow" points="620,90 606,83 606,97"/><polygon class="arrow" points="620,230 606,223 606,237"/>
+<path class="line" d="M820 90 H845 V125 H870 M820 230 H845 V195 H870"/><polygon class="arrow" points="870,125 856,118 856,132"/><polygon class="arrow" points="870,195 856,188 856,202"/>
+<rect class="box" x="870" y="92" rx="16" width="210" height="136"/><text class="t" x="975" y="138" text-anchor="middle">named outputs</text><text class="s" x="975" y="167" text-anchor="middle">final + intermediates</text><text class="s" x="975" y="193" text-anchor="middle">evidence at boundaries</text>
+</svg>

@@ -12,7 +12,7 @@ Rebuild Caffe around the original readable vocabulary:
 - `Solver`: explicit optimizer, schedule, checkpoint, and resume state.
 - `Backend`: allocation, transfer, capabilities, and kernels.
 
-Historical API, prototxt, and `.caffemodel` compatibility are optional. The runtime should stay understandable without inheriting Boost, protobuf, glog, gflags, HDF5, LMDB, LevelDB, OpenCV, cuDNN, or a Python execution engine.
+Historical API, prototxt, and `.caffemodel` compatibility are optional. The runtime should stay understandable without inheriting Boost, protobuf, glog, gflags, HDF5, LMDB, LevelDB, OpenCV, cuDNN, or a Python execution engine. Strict JSON model graphs preserve the useful role of prototxt—named, declarative, inspectable computation—without using the historical protobuf text format. See [the deterministic prototxt analogy](concepts.html) and its worked Qwen example.
 
 A feature is supported only after the corresponding real command runs and its evidence is checked in.
 
@@ -204,7 +204,7 @@ Runtime ingestion keeps `SafetensorsFile::load_cpu(name)` dtype-preserving.
 There is no implicit device transfer or converter payload expansion. This first
 Qwen3 ingestion slice is tested with existing CPU/CUDA Embedding execution and
 source-byte expectations from a real converted tensor; it does not implement
-Qwen3 model execution. See [execution evidence](evidence/qwen3-f32-ingestion.md).
+Qwen3 model execution. See [execution evidence](evidence/qwen3-f32-ingestion.html).
 
 `Qwen3Bundle` (`caffe/models/qwen3.hpp`) adds strict native converter-v1 bundle
 ingestion: `open(directory)`, `tensors()`, and `load_f32_cpu(name)`. Open validates
@@ -221,7 +221,7 @@ storage; returned Blobs outlive the bundle. Shards retain the file descriptors u
 for integrity verification. Bundle files must remain immutable while in use;
 the unsigned manifest supplies consistency checks, not adversarial authentication.
 No graph execution, tokenizer, Qwen operators, logits, or decode is added here.
-See [bounded ingestion evidence](evidence/qwen3-bundle-ingestion.md).
+See [bounded ingestion evidence](evidence/qwen3-bundle-ingestion.html).
 
 ## Text and image components
 

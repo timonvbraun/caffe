@@ -2,39 +2,48 @@
 title: Caffe modernization
 ---
 
-# Caffe
+<span class="hero-kicker">Native · inspectable · deterministic</span>
 
-This fork is rebuilding [BVLC Caffe](https://github.com/BVLC/caffe) around its readable core vocabulary: `Blob`, `Layer`, `Net`, declarative graphs, and explicit solvers. Historical wire compatibility and obsolete dependencies are not goals when they conflict with a small, inspectable native runtime.
+# Caffe, rebuilt for models you can understand
 
-## Current verified surface
+<p class="hero-copy">A compact C++ runtime that keeps Caffe's readable vocabulary—<code>Blob</code>, <code>Layer</code>, <code>Net</code>, and <code>Solver</code>—while replacing the historical dependency stack with explicit CPU/CUDA execution, strict model bundles, and evidence-backed support claims.</p>
 
-The repository-root CMake project builds a native library, focused native tests, install/package metadata, and CPU/CUDA backends. The native `caffe inspect GRAPH.json` command validates a strict schema-v1 graph and prints its named inputs, ordered layers, and outputs. `caffe run GRAPH.json --input NAME=VALUE,...` executes f32 inputs on the explicitly selected CPU or CUDA backend and prints named outputs; repeatable `--inspect BLOB` options select named intermediate blobs instead. The CUDA backend executes allocation, custom kernels, and cuBLAS matrix multiplication without CPU fallback.
+<div class="cards">
+  <a class="card" href="concepts.html"><strong>The modern prototxt idea</strong><span>See how a pinned Qwen graph becomes a deterministic, expanded, inspectable model specification.</span></a>
+  <a class="card" href="usage.html"><strong>Build and run it</strong><span>CPU and CUDA builds, graph inspection, execution, training, and offline conversion.</span></a>
+  <a class="card" href="results.html"><strong>See actual outputs</strong><span>Training curves, generated tokens, model-bundle inventory, and recorded execution evidence.</span></a>
+</div>
 
-The native `caffe train tiny-gpt` command has trained the canonical 10.8-million-parameter decoder from random initialization for 2,000 updates on an RTX A4500. The authenticated run records improving held-out loss, finite gradients, updates to every parameter group, exact checkpoint continuation, deterministic generation, throughput, and peak GPU memory. See the linked acceptance evidence for the exact command, hashes, and results.
+## What works now
 
-The pinned Qwen3-0.6B checkpoint can be converted offline into a deterministic, schema-validated bundle whose BF16 shards are readable by the native runtime. This is a conversion prerequisite, not an inference support claim. Qwen text generation, Qwen-VL, Gemma, and AlexNet migration remain planned work until their real acceptance commands have run. Tiny fixtures and prerequisite probes are not evidence of pretrained-model support.
+- <span class="status verified">Verified</span> Native CPU and CUDA allocation, transfer, kernels, and cuBLAS execution without silent CPU fallback.
+- <span class="status verified">Verified</span> Strict JSON graph inspection and execution with named intermediate blobs.
+- <span class="status verified">Verified</span> End-to-end native CUDA training of a 10.8M-parameter decoder, exact checkpoint continuation, and deterministic byte generation.
+- <span class="status verified">Verified</span> Deterministic conversion and strict native ingestion of the pinned Qwen3-0.6B bundle: all 311 tensors, hashes, shapes, dtypes, tied embeddings, and lazy BF16-to-FP32 loading.
+- <span class="status building">Building</span> Qwen numerical operators, real-model logits, tokenizer parity, generation, and KV-cache decoding.
+
+The distinction matters: **Caffe can validate and bind the real Qwen weights today, but it does not yet generate Qwen text.** Support is claimed only after the corresponding real command has run and its evidence is checked in.
+
+<figure class="figure">
+  <img src="assets/runtime-flow.svg" alt="Flow from a declarative model graph and pinned bundle through Caffe's native layers and CPU or CUDA backend to named outputs">
+  <figcaption>The runtime keeps graph semantics separate from backend kernels. Model files are data; execution stays native C++.</figcaption>
+</figure>
 
 ## Documentation
 
-- [Native build and installation](build.html)
-- [Offline model conversion](conversion.html)
-- [Architecture and acceptance plan](architecture.html)
-- [Native CUDA Tiny GPT training evidence](evidence/tiny-gpt-training.html)
-- [Phase 0 CUDA probe evidence](evidence/phase0-cuda-probe.html)
-- [Repository operating rules](https://github.com/timonvbraun/caffe/blob/master/AGENTS.md)
-- [Contributing](https://github.com/timonvbraun/caffe/blob/master/CONTRIBUTING.md)
+| Guide | Use it for |
+|---|---|
+| [Capabilities](capabilities.html) | The exact verified, under-construction, and planned surface |
+| [Model graphs](concepts.html) | “Deterministic prototxt,” worked Qwen representation, and reproducibility boundary |
+| [How to use Caffe](usage.html) | Build, inspect, run, train, convert, and consume a native bundle |
+| [Results and visualizations](results.html) | Actual outputs and what each one proves |
+| [Architecture](architecture.html) | Runtime concepts, backend boundary, formats, and acceptance plan |
+| [Model conversion](conversion.html) | Offline Qwen conversion and strict bundle format |
+| [Tiny GPT evidence](evidence/tiny-gpt-training.html) | Exact native CUDA training command, hashes, metrics, and sample |
+| [Qwen bundle evidence](evidence/qwen3-bundle-ingestion.html) | Real-weight inventory, integrity, binding, and tied-storage evidence |
 
-## Heritage
+## Project stance
 
-Caffe was created by Yangqing Jia and developed by Berkeley AI Research (BAIR), the Berkeley Vision and Learning Center (BVLC), and community contributors. It is released under the [BSD 2-Clause license](https://github.com/timonvbraun/caffe/blob/master/LICENSE). Historical contributors remain credited in the repository.
+Caffe was created by Yangqing Jia and developed by BAIR, BVLC, and community contributors. This fork preserves the original framework's strongest design idea—small named concepts that expose what a network does—without preserving obsolete dependencies or promising broad legacy wire compatibility.
 
-Please cite the original framework when it supports your work:
-
-```bibtex
-@article{jia2014caffe,
-  Author = {Jia, Yangqing and Shelhamer, Evan and Donahue, Jeff and Karayev, Sergey and Long, Jonathan and Girshick, Ross and Guadarrama, Sergio and Darrell, Trevor},
-  Journal = {arXiv preprint arXiv:1408.5093},
-  Title = {Caffe: Convolutional Architecture for Fast Feature Embedding},
-  Year = {2014}
-}
-```
+The source remains BSD-2-Clause licensed. [Read the repository operating rules](https://github.com/timonvbraun/caffe/blob/master/AGENTS.md) or [browse the code](https://github.com/timonvbraun/caffe).
