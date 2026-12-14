@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0d0d0d">
+    <meta name="description" content="Caffe: a small, inspectable native runtime for training and modern model execution.">
+    <title>Capabilities | Caffe</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #0d0d0d;
+        --muted: #5f665f;
+        --paper: #ffffff;
+        --soft: #f7faf8;
+        --line: rgba(13,13,13,.09);
+        --green: #16c784;
+        --green-soft: #dff9ee;
+        --blue: #2f6feb;
+        --amber: #9a6700;
+        --red: #cf222e;
+        --radius: 16px;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at 75% -5%, rgba(22,199,132,.16), transparent 27rem),
+          var(--paper);
+        font: 16px/1.65 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+      header { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.9); backdrop-filter: blur(14px); }
+      nav { min-height: 64px; display: flex; align-items: center; gap: 22px; overflow-x: auto; white-space: nowrap; }
+      nav .brand { margin-right: auto; color: var(--ink); font-weight: 700; font-size: 18px; letter-spacing: -.03em; }
+      nav a { color: #383d39; text-decoration: none; font-size: 14px; font-weight: 550; }
+      nav a:hover, a:hover { color: #0a8f5d; }
+      main { padding: 64px 0 96px; }
+      main > :first-child { margin-top: 0; }
+      h1, h2, h3 { line-height: 1.16; letter-spacing: -.035em; }
+      h1 { font-size: clamp(2.5rem, 6vw, 4.8rem); max-width: 940px; margin-bottom: 18px; }
+      h2 { font-size: clamp(1.7rem, 3.3vw, 2.55rem); margin-top: 64px; padding-top: 12px; }
+      h3 { font-size: 1.25rem; margin-top: 34px; }
+      p, li { color: #303632; }
+      a { color: #0969da; text-underline-offset: 3px; }
+      code, pre { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      code { border: 1px solid var(--line); border-radius: 6px; background: var(--soft); padding: .1rem .34rem; font-size: .9em; }
+      pre { overflow-x: auto; border: 1px solid #26312b; border-radius: 14px; padding: 20px; background: #0d1511; color: #eaf7f0; box-shadow: 0 12px 34px rgba(13,21,17,.12); }
+      pre code { border: 0; padding: 0; background: transparent; color: inherit; }
+      table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 24px 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+      th, td { border-bottom: 1px solid var(--line); padding: 12px 14px; text-align: left; vertical-align: top; }
+      th { background: var(--soft); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+      tr:last-child td { border-bottom: 0; }
+      blockquote { margin: 28px 0; padding: 18px 22px; border-left: 4px solid var(--green); border-radius: 0 12px 12px 0; background: var(--green-soft); }
+      blockquote p { margin: 0; }
+      img, svg { max-width: 100%; height: auto; }
+      .hero-kicker { display: inline-flex; border-radius: 999px; padding: 6px 12px; background: var(--green-soft); color: #08734b; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .08em; }
+      .hero-copy { max-width: 780px; font-size: 1.18rem; color: var(--muted); }
+      .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 28px 0; }
+      .card { display: block; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(255,255,255,.88); color: inherit; text-decoration: none; box-shadow: 0 2px 8px rgba(13,13,13,.025); }
+      .card:hover { border-color: rgba(22,199,132,.55); color: inherit; transform: translateY(-1px); }
+      .card strong { display: block; margin-bottom: 8px; font-size: 1.06rem; }
+      .card span { color: var(--muted); }
+      .status { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; padding: 5px 10px; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .05em; }
+      .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+      .verified { color: #08734b; background: var(--green-soft); }
+      .building { color: var(--amber); background: #fff5c2; }
+      .planned { color: #57606a; background: #eef1f4; }
+      .figure { margin: 28px 0; padding: 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
+      .figure figcaption { margin-top: 10px; color: var(--muted); font-size: 14px; }
+      .token-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--soft); }
+      .token-strip span { border-radius: 6px; padding: 5px 8px; background: white; border: 1px solid var(--line); font-family: ui-monospace, monospace; }
+      footer { border-top: 1px solid var(--line); padding: 30px 0 50px; color: var(--muted); font-size: 14px; }
+      @media (max-width: 820px) { .cards { grid-template-columns: 1fr; } nav { gap: 14px; } main { padding-top: 42px; } table { display: block; overflow-x: auto; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav class="shell" aria-label="Primary">
+        <a class="brand" href="/caffe/">Caffe</a>
+        <a href="/caffe/capabilities.html">Capabilities</a>
+        <a href="/caffe/concepts.html">Model graphs</a>
+        <a href="/caffe/usage.html">Use it</a>
+        <a href="/caffe/results.html">Results</a>
+        <a href="/caffe/architecture.html">Architecture</a>
+        <a href="https://github.com/timonvbraun/caffe">Source ↗</a>
+      </nav>
+    </header>
+    <main class="shell"><h1>What Caffe can do</h1>
+<p>This page separates behavior that has actually run from behavior that is being implemented or merely planned. A passing fixture is useful engineering evidence; it is not automatically evidence that a pretrained model works.</p>
+<h2>Capability map</h2>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Status</th>
+<th>Verified behavior</th>
+<th>Current boundary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Native build</td>
+<td><span class="status verified">Verified</span></td>
+<td>One root CMake build, installable library/CLI/package metadata, CPU-only build without CUDA discovery</td>
+<td>Linux is the exercised host</td>
+</tr>
+<tr>
+<td>CPU backend</td>
+<td><span class="status verified">Verified</span></td>
+<td>Allocation, copies, and readable correctness-reference kernels</td>
+<td>Performance is not the primary CPU goal</td>
+</tr>
+<tr>
+<td>CUDA backend</td>
+<td><span class="status verified">Verified</span></td>
+<td>Native allocation, custom kernels, cuBLAS FP32 matrix multiplication, no silent CPU fallback</td>
+<td>RTX A4500 / compute capability 8.6 is the acceptance host; the separate prerequisite probe exercised BF16-input/FP32-accumulation, but BF16 is not a runtime-kernel claim</td>
+</tr>
+<tr>
+<td>Declarative graphs</td>
+<td><span class="status verified">Verified</span></td>
+<td>Strict schema-v1 JSON validation, named DAG execution, named outputs and selected intermediate blobs</td>
+<td>The existing generic graph surface does not yet contain all Qwen operations</td>
+</tr>
+<tr>
+<td>Training</td>
+<td><span class="status verified">Verified</span></td>
+<td>Native CUDA Tiny GPT training, AdamW, finite gradients, all parameter groups changed, exact resume</td>
+<td>Tiny GPT proves runtime training—not pretrained Qwen quality</td>
+</tr>
+<tr>
+<td>Safetensors</td>
+<td><span class="status verified">Verified</span></td>
+<td>Strict F16/BF16/F32/F64/I32/I64/U8 parsing; dtype-preserving load; explicit BF16/F32→FP32 materialization</td>
+<td>Other casts fail explicitly</td>
+</tr>
+<tr>
+<td>Qwen conversion</td>
+<td><span class="status verified">Verified</span></td>
+<td>Pinned Qwen3-0.6B config and 311-tensor BF16 inventory converted into deterministic shards and manifest</td>
+<td>Conversion does not execute the model</td>
+</tr>
+<tr>
+<td>Qwen bundle ingestion</td>
+<td><span class="status verified">Verified</span></td>
+<td>All output hashes/sizes, tensor names/shapes/dtypes, tied payload equality, lazy FP32 binding, shared tied storage</td>
+<td>No Qwen logits or generation yet</td>
+</tr>
+<tr>
+<td>Qwen numerical model</td>
+<td><span class="status building">Building</span></td>
+<td>Dependency path and real weights are available</td>
+<td>RMSNorm, RoPE, GQA, SwiGLU composition and full 28-layer execution remain</td>
+</tr>
+<tr>
+<td>Qwen tokenizer/generation</td>
+<td><span class="status building">Building</span></td>
+<td>Acceptance behavior is specified</td>
+<td>Native tokenizer parity, EOS handling, generation, and KV cache remain</td>
+</tr>
+<tr>
+<td>Qwen3-VL</td>
+<td><span class="status planned">Planned</span></td>
+<td>Pinned target and runtime envelope documented</td>
+<td>No image-plus-text model execution claim</td>
+</tr>
+<tr>
+<td>Gemma multimodal</td>
+<td><span class="status planned">Planned</span></td>
+<td>Pinned target and runtime envelope documented</td>
+<td>No model execution claim</td>
+</tr>
+<tr>
+<td>AlexNet migration</td>
+<td><span class="status planned">Planned</span></td>
+<td>Original artifact hashes and bounded oracle specified</td>
+<td>Offline importer and historical-reference comparison remain</td>
+</tr>
+<tr>
+<td>Plugins</td>
+<td><span class="status planned">Planned</span></td>
+<td>Narrow registry direction documented</td>
+<td>No ABI-stability promise</td>
+</tr>
+</tbody>
+</table>
+<h2>Verified numerical layers</h2>
+<p>The current native layer/runtime surface includes the components used by generic graphs and Tiny GPT, including:</p>
+<ul>
+<li>linear projection and embedding;</li>
+<li>addition and residual paths;</li>
+<li>layer normalization;</li>
+<li>GELU;</li>
+<li>explicit split/merge-head layout transforms;</li>
+<li>causal equal-head self-attention;</li>
+<li>cross-entropy and mean-squared-error losses;</li>
+<li>forward/backward execution and AdamW solver state.</li>
+</ul>
+<p>Qwen requires related but materially different semantics—RMSNorm rather than LayerNorm, grouped-query attention rather than equal Q/K/V head counts, rotary position application, and SiLU-gated MLPs. Those differences will be implemented and tested as explicit semantics rather than papered over with configuration flags; they are not yet available in the runtime.</p>
+<h2>Evidence standard</h2>
+<p>Caffe uses five labels for progress:</p>
+<ol>
+<li><strong>Synthetic component parity</strong> — a small fixture proves a numerical operation.</li>
+<li><strong>Real-weight ingestion</strong> — the pinned model's actual tensors are validated and consumed.</li>
+<li><strong>Real-model logits</strong> — a full pretrained forward pass matches an independent reference.</li>
+<li><strong>Real generation</strong> — prompt-to-token/text execution runs natively and deterministically.</li>
+<li><strong>Full acceptance</strong> — conversion reproducibility, reference parity, accelerator execution, hashes, throughput, memory, and limitations are recorded together.</li>
+</ol>
+<p>Qwen is currently at <strong>real-weight ingestion</strong>. Tiny GPT has full acceptance for its bounded native-training milestone.</p>
+<h2>Non-goals and explicit limitations</h2>
+<ul>
+<li>Passing converter tests is not treated as pretrained-model inference.</li>
+<li>Reading BF16 weights is not treated as calculating Qwen logits.</li>
+<li>Python may prepare deterministic offline artifacts; it does not own runtime graph semantics or model execution.</li>
+<li>A CUDA backend never silently delegates an unsupported operation to CPU.</li>
+<li>Historical protobuf/prototxt compatibility is not the native format.</li>
+<li>Vulkan, Metal, and NNAPI may report capabilities in the future but are not advertised as implemented backends.</li>
+<li>Model weights, generated bundles, build trees, and credentials are not stored in Git.</li>
+</ul>
+<p>See <a href="results.html">results</a> for actual outputs and <a href="architecture.html">architecture</a> for the complete acceptance plan.</p></main>
+    <footer><div class="shell">Caffe modernization · native, inspectable, evidence before claims.</div></footer>
+  </body>
+</html>

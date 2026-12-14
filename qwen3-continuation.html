@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0d0d0d">
+    <meta name="description" content="Caffe: a small, inspectable native runtime for training and modern model execution.">
+    <title>Qwen3 Continuation | Caffe</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #0d0d0d;
+        --muted: #5f665f;
+        --paper: #ffffff;
+        --soft: #f7faf8;
+        --line: rgba(13,13,13,.09);
+        --green: #16c784;
+        --green-soft: #dff9ee;
+        --blue: #2f6feb;
+        --amber: #9a6700;
+        --red: #cf222e;
+        --radius: 16px;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at 75% -5%, rgba(22,199,132,.16), transparent 27rem),
+          var(--paper);
+        font: 16px/1.65 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+      header { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.9); backdrop-filter: blur(14px); }
+      nav { min-height: 64px; display: flex; align-items: center; gap: 22px; overflow-x: auto; white-space: nowrap; }
+      nav .brand { margin-right: auto; color: var(--ink); font-weight: 700; font-size: 18px; letter-spacing: -.03em; }
+      nav a { color: #383d39; text-decoration: none; font-size: 14px; font-weight: 550; }
+      nav a:hover, a:hover { color: #0a8f5d; }
+      main { padding: 64px 0 96px; }
+      main > :first-child { margin-top: 0; }
+      h1, h2, h3 { line-height: 1.16; letter-spacing: -.035em; }
+      h1 { font-size: clamp(2.5rem, 6vw, 4.8rem); max-width: 940px; margin-bottom: 18px; }
+      h2 { font-size: clamp(1.7rem, 3.3vw, 2.55rem); margin-top: 64px; padding-top: 12px; }
+      h3 { font-size: 1.25rem; margin-top: 34px; }
+      p, li { color: #303632; }
+      a { color: #0969da; text-underline-offset: 3px; }
+      code, pre { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      code { border: 1px solid var(--line); border-radius: 6px; background: var(--soft); padding: .1rem .34rem; font-size: .9em; }
+      pre { overflow-x: auto; border: 1px solid #26312b; border-radius: 14px; padding: 20px; background: #0d1511; color: #eaf7f0; box-shadow: 0 12px 34px rgba(13,21,17,.12); }
+      pre code { border: 0; padding: 0; background: transparent; color: inherit; }
+      table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 24px 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+      th, td { border-bottom: 1px solid var(--line); padding: 12px 14px; text-align: left; vertical-align: top; }
+      th { background: var(--soft); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+      tr:last-child td { border-bottom: 0; }
+      blockquote { margin: 28px 0; padding: 18px 22px; border-left: 4px solid var(--green); border-radius: 0 12px 12px 0; background: var(--green-soft); }
+      blockquote p { margin: 0; }
+      img, svg { max-width: 100%; height: auto; }
+      .hero-kicker { display: inline-flex; border-radius: 999px; padding: 6px 12px; background: var(--green-soft); color: #08734b; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .08em; }
+      .hero-copy { max-width: 780px; font-size: 1.18rem; color: var(--muted); }
+      .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 28px 0; }
+      .card { display: block; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(255,255,255,.88); color: inherit; text-decoration: none; box-shadow: 0 2px 8px rgba(13,13,13,.025); }
+      .card:hover { border-color: rgba(22,199,132,.55); color: inherit; transform: translateY(-1px); }
+      .card strong { display: block; margin-bottom: 8px; font-size: 1.06rem; }
+      .card span { color: var(--muted); }
+      .status { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; padding: 5px 10px; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .05em; }
+      .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+      .verified { color: #08734b; background: var(--green-soft); }
+      .building { color: var(--amber); background: #fff5c2; }
+      .planned { color: #57606a; background: #eef1f4; }
+      .figure { margin: 28px 0; padding: 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
+      .figure figcaption { margin-top: 10px; color: var(--muted); font-size: 14px; }
+      .token-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--soft); }
+      .token-strip span { border-radius: 6px; padding: 5px 8px; background: white; border: 1px solid var(--line); font-family: ui-monospace, monospace; }
+      footer { border-top: 1px solid var(--line); padding: 30px 0 50px; color: var(--muted); font-size: 14px; }
+      @media (max-width: 820px) { .cards { grid-template-columns: 1fr; } nav { gap: 14px; } main { padding-top: 42px; } table { display: block; overflow-x: auto; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav class="shell" aria-label="Primary">
+        <a class="brand" href="/caffe/">Caffe</a>
+        <a href="/caffe/capabilities.html">Capabilities</a>
+        <a href="/caffe/concepts.html">Model graphs</a>
+        <a href="/caffe/usage.html">Use it</a>
+        <a href="/caffe/results.html">Results</a>
+        <a href="/caffe/architecture.html">Architecture</a>
+        <a href="https://github.com/timonvbraun/caffe">Source ↗</a>
+      </nav>
+    </header>
+    <main class="shell"><h1>Qwen3 text continuation handoff</h1>
+<p>This is an implementation mission, not a planning loop. Scope is this repository,
+<code>master</code>, <code>timonvbraun/caffe</code>, native Qwen3-0.6B text only. Read <code>AGENTS.md</code> and
+<code>docs/architecture.md</code>. No Qwen-VL, Gemma, AlexNet, unrelated repositories,
+Hermes changes, provider credentials/defaults, email or live deployment.</p>
+<h2>Implemented checkpoint</h2>
+<p><code>d28ce6a84fcb230c7c67a37101f5938938beb167</code> adds explicit
+<code>SafetensorsFile::load_f32_cpu</code>, preserving dtype-preserving <code>load_cpu</code>.
+Independent exact-diff Astra review approved SHA256
+<code>06fa3ee01d640e55d1295f7951ed832963c0352120addf4155376d973186b3ea</code>.
+The bootstrap reran all 53 CPU-only and 89 CUDA-build CTests successfully.
+See <code>docs/evidence/qwen3-f32-ingestion.md</code> for red/green evidence and real
+q_proj [2048,1024] source-byte comparison on both bundles/backends. This is
+weight ingestion, not Qwen inference.</p>
+<p>A separate external native consumer also independently verified BF16 loading
+and Linear consumption on CPU/CUDA, including the pinned real k_proj
+[1024,1024] tensor and source-to-bundle byte equality. Six stage01 criteria
+passed. Synthetic harness tests are not real-model acceptance.</p>
+<h2>Authorized continuation and lineage</h2>
+<h3>Bounded stage02 implementation handoff</h3>
+<p>The native <code>Qwen3Bundle</code> API now validates converter-v1 configuration, complete
+BF16 inventory, index/manifest/shard agreement, all output sizes and hashes, and
+both stored tied-embedding payloads at open. FP32 binding is lazy and cached;
+both tied names and repeated loads share owned storage that survives the bundle.
+See <a href="evidence/qwen3-bundle-ingestion.html">stage02 execution evidence</a> for the
+observed red/green sequence, frozen probe result and full CPU/CUDA suites.
+All twelve frozen stage02 criteria passed; CPU-only and CUDA-build suites passed
+54/54 and 90/90 tests respectively. This establishes ingestion only, not Qwen
+model execution.</p>
+<p>The implementation originated as a delegated uncommitted handoff over
+<code>d1675444f</code>. The continuation reconciled that handoff and independently reran the
+54-test CPU and 90-test CUDA suites, both passing. Independent Astra review
+(session <code>20261213_044136_75d765</code>, verified <code>openai-codex/gpt-6-astra</code>) found no
+blocking logic or security defects. No scheduler or frozen-acceptance source
+files were edited, and no successor work was started. The external controller
+remains authoritative for stage admission; do not advance it based on this
+document.</p>
+<h3>Retained operational lineage</h3>
+<p>Historical job <code>f93fbe3bda1d</code> remains disabled. Its stored <code>fire_claim</code> is present
+and null. Public exact-owner release requires a real matching owner; recovery
+only addresses abandoned active ledger attempts, whereas this job's only known
+attempt was completed. The CLI refused even a name edit (despite exit code 0).
+No claim was deleted, no private store rewrite occurred, and no Hermes release
+was changed.</p>
+<p>ONE successor: <code>f1673d3c1012</code>, pinned to <code>openai-codex/gpt-6-astra</code>, every 30m.
+It preserves the historical full product prompt and original delivery origin.
+The finite ceiling is 188 scheduled attempts plus the supervised bootstrap
+implementation attempt: at most the 189 remaining attempts authorized. Stop
+much earlier when done. Do not replenish the budget or create recursive jobs.</p>
+<p>The independent acceptance controller and all frozen tests are outside the
+implementation worker's mutation scope:</p>
+<ul>
+<li><code>/home/timonbraun/.hermes/caffe-acceptance/current.json</code>: current contract.</li>
+<li><code>/home/timonbraun/.hermes/caffe-acceptance/stageNN/CONTRACT.md</code>: producer API,
+  numerical expectations, and bounded acceptance facts.</li>
+<li><code>/home/timonbraun/.hermes/caffe-acceptance/controller.py</code>: independent
+  foreground-authorized handoff process; not a scheduled worker.</li>
+<li><code>lineage.json</code>, <code>controller-events.jsonl</code>: retained operational lineage.</li>
+<li><code>/home/timonbraun/.hermes/scripts/caffe_acceptance/stageNN/</code>: complete
+  exact-hash copies of frozen verifier source/fixtures admitted by the scheduler.
+  These are not wrappers around mutable repository checkers. Scheduler progress
+  scripts must resolve under <code>~/.hermes/scripts</code>; authoring paths are not valid
+  execution paths. The initial blocked activation consumed one attempt before
+  any product agent started; that failed ledger record and budget charge remain.</li>
+</ul>
+<p>Implementation workers MAY read contracts and run probes. They MUST NOT edit
+external verifier source, expectations, manifests, controller, current contract,
+job state, or progress counters. Keep <code>tools/qwen3_text_progress.py</code> disabled.
+No acceptance-only runtime commands or worker-written pass/fail evidence.</p>
+<p>The controller verifies actual native execution after an attempt has ended,
+checks prior milestones for regressions and clean pushed source, pauses through
+supported public APIs, obtains independently reviewed frozen successor tests,
+then updates only this job and resumes. It must not rotate after an incomplete
+milestone or stagnation/regression pause. A claimed job cannot be edited; no
+bypass is authorized. On failure, leave the mission paused and report concrete
+execution evidence. Intermediate success is not full-goal acceptance.</p>
+<h2>Dependency order and engineering gates</h2>
+<ol>
+<li>Done: explicit BF16/F32 materialization and existing layer consumption.</li>
+<li>Implemented and independently reviewed: strict native bundle/model inventory,
+   hashes, names/shapes/dtypes and tied embeddings, through the frozen stage02 API.
+   See the bounded handoff and execution evidence above; external stage admission
+   and immutable release approval are separate gates.</li>
+<li>RMSNorm and per-head Q/K normalization.</li>
+<li>RoPE.</li>
+<li>GQA with 16 Q heads, 8 KV heads, head_dim 128; Q width 2048 differs from hidden
+   width 1024. Never infer Q width from hidden width.</li>
+<li>SiLU and gated multiplication/SwiGLU.</li>
+<li>All 28 layers, fixed-token real-weight intermediates/logits independently
+   compared against a reference. Tokenizer is not a prerequisite for this.</li>
+<li>Pinned tokenizer assets, native BPE/Unicode/special-token/prompt parity.</li>
+<li>Real native full-prefix greedy prompt-to-text with deterministic IDs/text.</li>
+<li>Explicit KV cache/session/prefill/decode and full-prefix/cache parity.</li>
+<li>Final exact-artifact independent acceptance, real CUDA throughput/memory,
+    reproduced deterministic conversion, reviewed/pushed code and accurate docs.</li>
+</ol>
+<p>Real artifacts already exist outside Git:
+<code>/data/timonbraun/model-cache/Qwen3-0.6B-c1899de289a04d12100db370d81485cdf75e47ca</code>
+and <code>qwen3-0.6b-caffe-a</code>, <code>qwen3-0.6b-caffe-b</code> in the same cache.
+Pinned weights SHA256:
+<code>f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b</code>.
+Tokenizer assets may need a pinned download. Do not commit weights/builds.</p>
+<p>Each behavior requires observed TDD red, minimal implementation, CPU/CUDA
+numerical tests, independent exact-diff review, coherent commit/push, and
+execution evidence. Fetch <code>origin</code> and <code>upstream</code> separately, then pull
+<code>--ff-only origin master</code>. Work long enough to cross the current material
+capability boundary. When the current contract passes, finish the reviewed
+push and end the attempt so the independent controller can hand off.</p>
+<p>Astra reviewers must use explicit <code>hermes chat --provider openai-codex --model
+gpt-6-astra</code>; verify session identity. <code>delegate_task</code> may run a different model.
+No API keys or fallback providers. No invented <code>gpt-6.3-astra</code> identifier.</p>
+<p>Report new executable capability, real evidence, or a concrete blocker only;
+otherwise include <code>[SILENT]</code>. Do not advertise inference from tensor ingestion,
+synthetic tests, manifests, commit counts, or a configured schedule. Running
+state requires an actual durable execution and verified model/provider.</p></main>
+    <footer><div class="shell">Caffe modernization · native, inspectable, evidence before claims.</div></footer>
+  </body>
+</html>

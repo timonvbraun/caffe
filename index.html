@@ -1,38 +1,163 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Caffe modernization | Caffe</title><style>
-:root { color-scheme: light dark; }
-body { font: 17px/1.6 system-ui, sans-serif; margin: 0 auto; max-width: 74rem; padding: 1rem 2rem 4rem; }
-nav { border-bottom: 1px solid currentColor; padding-bottom: 0.75rem; }
-nav a { margin-right: 1rem; }
-a { color: #2878b5; }
-code, pre { font-family: ui-monospace, monospace; }
-pre { overflow-x: auto; padding: 1rem; }
-table { border-collapse: collapse; }
-th, td { border: 1px solid currentColor; padding: 0.35rem 0.6rem; }
-</style></head>
-<body><nav aria-label="Primary"><a href="/caffe/">Caffe</a><a href="/caffe/build.html">Build</a><a href="/caffe/architecture.html">Architecture</a><a href="https://github.com/timonvbraun/caffe">Source</a></nav><main><h1>Caffe</h1>
-<p>This fork is rebuilding <a href="https://github.com/BVLC/caffe">BVLC Caffe</a> around its readable core vocabulary: <code>Blob</code>, <code>Layer</code>, <code>Net</code>, declarative graphs, and explicit solvers. Historical wire compatibility and obsolete dependencies are not goals when they conflict with a small, inspectable native runtime.</p>
-<h2>Current verified surface</h2>
-<p>The repository-root CMake project builds a native library, focused native tests, install/package metadata, and CPU/CUDA backends. The native <code>caffe inspect GRAPH.json</code> command validates a strict schema-v1 graph and prints its named inputs, ordered layers, and outputs. <code>caffe run GRAPH.json --input NAME=VALUE,...</code> executes f32 inputs on the explicitly selected CPU or CUDA backend and prints named outputs; repeatable <code>--inspect BLOB</code> options select named intermediate blobs instead. The CUDA backend executes allocation, custom kernels, and cuBLAS matrix multiplication without CPU fallback.</p>
-<p>The native <code>caffe train tiny-gpt</code> command has trained the canonical 10.8-million-parameter decoder from random initialization for 2,000 updates on an RTX A4500. The authenticated run records improving held-out loss, finite gradients, updates to every parameter group, exact checkpoint continuation, deterministic generation, throughput, and peak GPU memory. See the linked acceptance evidence for the exact command, hashes, and results.</p>
-<p>Pretrained Qwen, Qwen-VL, Gemma, and AlexNet migration remain planned work until their real acceptance commands have run. Tiny fixtures and prerequisite probes are not evidence of pretrained-model support.</p>
-<h2>Documentation</h2>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0d0d0d">
+    <meta name="description" content="Caffe: a small, inspectable native runtime for training and modern model execution.">
+    <title>Caffe modernization | Caffe</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #0d0d0d;
+        --muted: #5f665f;
+        --paper: #ffffff;
+        --soft: #f7faf8;
+        --line: rgba(13,13,13,.09);
+        --green: #16c784;
+        --green-soft: #dff9ee;
+        --blue: #2f6feb;
+        --amber: #9a6700;
+        --red: #cf222e;
+        --radius: 16px;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at 75% -5%, rgba(22,199,132,.16), transparent 27rem),
+          var(--paper);
+        font: 16px/1.65 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+      header { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.9); backdrop-filter: blur(14px); }
+      nav { min-height: 64px; display: flex; align-items: center; gap: 22px; overflow-x: auto; white-space: nowrap; }
+      nav .brand { margin-right: auto; color: var(--ink); font-weight: 700; font-size: 18px; letter-spacing: -.03em; }
+      nav a { color: #383d39; text-decoration: none; font-size: 14px; font-weight: 550; }
+      nav a:hover, a:hover { color: #0a8f5d; }
+      main { padding: 64px 0 96px; }
+      main > :first-child { margin-top: 0; }
+      h1, h2, h3 { line-height: 1.16; letter-spacing: -.035em; }
+      h1 { font-size: clamp(2.5rem, 6vw, 4.8rem); max-width: 940px; margin-bottom: 18px; }
+      h2 { font-size: clamp(1.7rem, 3.3vw, 2.55rem); margin-top: 64px; padding-top: 12px; }
+      h3 { font-size: 1.25rem; margin-top: 34px; }
+      p, li { color: #303632; }
+      a { color: #0969da; text-underline-offset: 3px; }
+      code, pre { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      code { border: 1px solid var(--line); border-radius: 6px; background: var(--soft); padding: .1rem .34rem; font-size: .9em; }
+      pre { overflow-x: auto; border: 1px solid #26312b; border-radius: 14px; padding: 20px; background: #0d1511; color: #eaf7f0; box-shadow: 0 12px 34px rgba(13,21,17,.12); }
+      pre code { border: 0; padding: 0; background: transparent; color: inherit; }
+      table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 24px 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+      th, td { border-bottom: 1px solid var(--line); padding: 12px 14px; text-align: left; vertical-align: top; }
+      th { background: var(--soft); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+      tr:last-child td { border-bottom: 0; }
+      blockquote { margin: 28px 0; padding: 18px 22px; border-left: 4px solid var(--green); border-radius: 0 12px 12px 0; background: var(--green-soft); }
+      blockquote p { margin: 0; }
+      img, svg { max-width: 100%; height: auto; }
+      .hero-kicker { display: inline-flex; border-radius: 999px; padding: 6px 12px; background: var(--green-soft); color: #08734b; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .08em; }
+      .hero-copy { max-width: 780px; font-size: 1.18rem; color: var(--muted); }
+      .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 28px 0; }
+      .card { display: block; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(255,255,255,.88); color: inherit; text-decoration: none; box-shadow: 0 2px 8px rgba(13,13,13,.025); }
+      .card:hover { border-color: rgba(22,199,132,.55); color: inherit; transform: translateY(-1px); }
+      .card strong { display: block; margin-bottom: 8px; font-size: 1.06rem; }
+      .card span { color: var(--muted); }
+      .status { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; padding: 5px 10px; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .05em; }
+      .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+      .verified { color: #08734b; background: var(--green-soft); }
+      .building { color: var(--amber); background: #fff5c2; }
+      .planned { color: #57606a; background: #eef1f4; }
+      .figure { margin: 28px 0; padding: 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
+      .figure figcaption { margin-top: 10px; color: var(--muted); font-size: 14px; }
+      .token-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--soft); }
+      .token-strip span { border-radius: 6px; padding: 5px 8px; background: white; border: 1px solid var(--line); font-family: ui-monospace, monospace; }
+      footer { border-top: 1px solid var(--line); padding: 30px 0 50px; color: var(--muted); font-size: 14px; }
+      @media (max-width: 820px) { .cards { grid-template-columns: 1fr; } nav { gap: 14px; } main { padding-top: 42px; } table { display: block; overflow-x: auto; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav class="shell" aria-label="Primary">
+        <a class="brand" href="/caffe/">Caffe</a>
+        <a href="/caffe/capabilities.html">Capabilities</a>
+        <a href="/caffe/concepts.html">Model graphs</a>
+        <a href="/caffe/usage.html">Use it</a>
+        <a href="/caffe/results.html">Results</a>
+        <a href="/caffe/architecture.html">Architecture</a>
+        <a href="https://github.com/timonvbraun/caffe">Source ↗</a>
+      </nav>
+    </header>
+    <main class="shell"><p><span class="hero-kicker">Native · inspectable · deterministic</span></p>
+<h1>Caffe, rebuilt for models you can understand</h1>
+<p class="hero-copy">A compact C++ runtime that keeps Caffe's readable vocabulary—<code>Blob</code>, <code>Layer</code>, <code>Net</code>, and <code>Solver</code>—while replacing the historical dependency stack with explicit CPU/CUDA execution, strict model bundles, and evidence-backed support claims.</p>
+
+<div class="cards">
+  <a class="card" href="concepts.html"><strong>The modern prototxt idea</strong><span>See how a pinned Qwen graph becomes a deterministic, expanded, inspectable model specification.</span></a>
+  <a class="card" href="usage.html"><strong>Build and run it</strong><span>CPU and CUDA builds, graph inspection, execution, training, and offline conversion.</span></a>
+  <a class="card" href="results.html"><strong>See actual outputs</strong><span>Training curves, generated tokens, model-bundle inventory, and recorded execution evidence.</span></a>
+</div>
+
+<h2>What works now</h2>
 <ul>
-<li><a href="build.html">Native build and installation</a></li>
-<li><a href="architecture.html">Architecture and acceptance plan</a></li>
-<li><a href="evidence/tiny-gpt-training.html">Native CUDA Tiny GPT training evidence</a></li>
-<li><a href="evidence/phase0-cuda-probe.html">Phase 0 CUDA probe evidence</a></li>
-<li><a href="https://github.com/timonvbraun/caffe/blob/master/AGENTS.md">Repository operating rules</a></li>
-<li><a href="https://github.com/timonvbraun/caffe/blob/master/CONTRIBUTING.md">Contributing</a></li>
+<li><span class="status verified">Verified</span> Native CPU and CUDA allocation, transfer, kernels, and cuBLAS execution without silent CPU fallback.</li>
+<li><span class="status verified">Verified</span> Strict JSON graph inspection and execution with named intermediate blobs.</li>
+<li><span class="status verified">Verified</span> End-to-end native CUDA training of a 10.8M-parameter decoder, exact checkpoint continuation, and deterministic byte generation.</li>
+<li><span class="status verified">Verified</span> Deterministic conversion and strict native ingestion of the pinned Qwen3-0.6B bundle: all 311 tensors, hashes, shapes, dtypes, tied embeddings, and lazy BF16-to-FP32 loading.</li>
+<li><span class="status building">Building</span> Qwen numerical operators, real-model logits, tokenizer parity, generation, and KV-cache decoding.</li>
 </ul>
-<h2>Heritage</h2>
-<p>Caffe was created by Yangqing Jia and developed by Berkeley AI Research (BAIR), the Berkeley Vision and Learning Center (BVLC), and community contributors. It is released under the <a href="https://github.com/timonvbraun/caffe/blob/master/LICENSE">BSD 2-Clause license</a>. Historical contributors remain credited in the repository.</p>
-<p>Please cite the original framework when it supports your work:</p>
-<pre><code class="language-bibtex">@article{jia2014caffe,
-  Author = {Jia, Yangqing and Shelhamer, Evan and Donahue, Jeff and Karayev, Sergey and Long, Jonathan and Girshick, Ross and Guadarrama, Sergio and Darrell, Trevor},
-  Journal = {arXiv preprint arXiv:1408.5093},
-  Title = {Caffe: Convolutional Architecture for Fast Feature Embedding},
-  Year = {2014}
-}
-</code></pre></main></body></html>
+<p>The distinction matters: <strong>Caffe can validate and bind the real Qwen weights today, but it does not yet generate Qwen text.</strong> Support is claimed only after the corresponding real command has run and its evidence is checked in.</p>
+<figure class="figure">
+  <img src="assets/runtime-flow.svg" alt="Flow from a declarative model graph and pinned bundle through Caffe's native layers and CPU or CUDA backend to named outputs">
+  <figcaption>The runtime keeps graph semantics separate from backend kernels. Model files are data; execution stays native C++.</figcaption>
+</figure>
+
+<h2>Documentation</h2>
+<table>
+<thead>
+<tr>
+<th>Guide</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="capabilities.html">Capabilities</a></td>
+<td>The exact verified, under-construction, and planned surface</td>
+</tr>
+<tr>
+<td><a href="concepts.html">Model graphs</a></td>
+<td>“Deterministic prototxt,” worked Qwen representation, and reproducibility boundary</td>
+</tr>
+<tr>
+<td><a href="usage.html">How to use Caffe</a></td>
+<td>Build, inspect, run, train, convert, and consume a native bundle</td>
+</tr>
+<tr>
+<td><a href="results.html">Results and visualizations</a></td>
+<td>Actual outputs and what each one proves</td>
+</tr>
+<tr>
+<td><a href="architecture.html">Architecture</a></td>
+<td>Runtime concepts, backend boundary, formats, and acceptance plan</td>
+</tr>
+<tr>
+<td><a href="conversion.html">Model conversion</a></td>
+<td>Offline Qwen conversion and strict bundle format</td>
+</tr>
+<tr>
+<td><a href="evidence/tiny-gpt-training.html">Tiny GPT evidence</a></td>
+<td>Exact native CUDA training command, hashes, metrics, and sample</td>
+</tr>
+<tr>
+<td><a href="evidence/qwen3-bundle-ingestion.html">Qwen bundle evidence</a></td>
+<td>Real-weight inventory, integrity, binding, and tied-storage evidence</td>
+</tr>
+</tbody>
+</table>
+<h2>Project stance</h2>
+<p>Caffe was created by Yangqing Jia and developed by BAIR, BVLC, and community contributors. This fork preserves the original framework's strongest design idea—small named concepts that expose what a network does—without preserving obsolete dependencies or promising broad legacy wire compatibility.</p>
+<p>The source remains BSD-2-Clause licensed. <a href="https://github.com/timonvbraun/caffe/blob/master/AGENTS.md">Read the repository operating rules</a> or <a href="https://github.com/timonvbraun/caffe">browse the code</a>.</p></main>
+    <footer><div class="shell">Caffe modernization · native, inspectable, evidence before claims.</div></footer>
+  </body>
+</html>

@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0d0d0d">
+    <meta name="description" content="Caffe: a small, inspectable native runtime for training and modern model execution.">
+    <title>Results and visualizations | Caffe</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #0d0d0d;
+        --muted: #5f665f;
+        --paper: #ffffff;
+        --soft: #f7faf8;
+        --line: rgba(13,13,13,.09);
+        --green: #16c784;
+        --green-soft: #dff9ee;
+        --blue: #2f6feb;
+        --amber: #9a6700;
+        --red: #cf222e;
+        --radius: 16px;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at 75% -5%, rgba(22,199,132,.16), transparent 27rem),
+          var(--paper);
+        font: 16px/1.65 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+      header { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.9); backdrop-filter: blur(14px); }
+      nav { min-height: 64px; display: flex; align-items: center; gap: 22px; overflow-x: auto; white-space: nowrap; }
+      nav .brand { margin-right: auto; color: var(--ink); font-weight: 700; font-size: 18px; letter-spacing: -.03em; }
+      nav a { color: #383d39; text-decoration: none; font-size: 14px; font-weight: 550; }
+      nav a:hover, a:hover { color: #0a8f5d; }
+      main { padding: 64px 0 96px; }
+      main > :first-child { margin-top: 0; }
+      h1, h2, h3 { line-height: 1.16; letter-spacing: -.035em; }
+      h1 { font-size: clamp(2.5rem, 6vw, 4.8rem); max-width: 940px; margin-bottom: 18px; }
+      h2 { font-size: clamp(1.7rem, 3.3vw, 2.55rem); margin-top: 64px; padding-top: 12px; }
+      h3 { font-size: 1.25rem; margin-top: 34px; }
+      p, li { color: #303632; }
+      a { color: #0969da; text-underline-offset: 3px; }
+      code, pre { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      code { border: 1px solid var(--line); border-radius: 6px; background: var(--soft); padding: .1rem .34rem; font-size: .9em; }
+      pre { overflow-x: auto; border: 1px solid #26312b; border-radius: 14px; padding: 20px; background: #0d1511; color: #eaf7f0; box-shadow: 0 12px 34px rgba(13,21,17,.12); }
+      pre code { border: 0; padding: 0; background: transparent; color: inherit; }
+      table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 24px 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+      th, td { border-bottom: 1px solid var(--line); padding: 12px 14px; text-align: left; vertical-align: top; }
+      th { background: var(--soft); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+      tr:last-child td { border-bottom: 0; }
+      blockquote { margin: 28px 0; padding: 18px 22px; border-left: 4px solid var(--green); border-radius: 0 12px 12px 0; background: var(--green-soft); }
+      blockquote p { margin: 0; }
+      img, svg { max-width: 100%; height: auto; }
+      .hero-kicker { display: inline-flex; border-radius: 999px; padding: 6px 12px; background: var(--green-soft); color: #08734b; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .08em; }
+      .hero-copy { max-width: 780px; font-size: 1.18rem; color: var(--muted); }
+      .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 28px 0; }
+      .card { display: block; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(255,255,255,.88); color: inherit; text-decoration: none; box-shadow: 0 2px 8px rgba(13,13,13,.025); }
+      .card:hover { border-color: rgba(22,199,132,.55); color: inherit; transform: translateY(-1px); }
+      .card strong { display: block; margin-bottom: 8px; font-size: 1.06rem; }
+      .card span { color: var(--muted); }
+      .status { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; padding: 5px 10px; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .05em; }
+      .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+      .verified { color: #08734b; background: var(--green-soft); }
+      .building { color: var(--amber); background: #fff5c2; }
+      .planned { color: #57606a; background: #eef1f4; }
+      .figure { margin: 28px 0; padding: 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
+      .figure figcaption { margin-top: 10px; color: var(--muted); font-size: 14px; }
+      .token-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--soft); }
+      .token-strip span { border-radius: 6px; padding: 5px 8px; background: white; border: 1px solid var(--line); font-family: ui-monospace, monospace; }
+      footer { border-top: 1px solid var(--line); padding: 30px 0 50px; color: var(--muted); font-size: 14px; }
+      @media (max-width: 820px) { .cards { grid-template-columns: 1fr; } nav { gap: 14px; } main { padding-top: 42px; } table { display: block; overflow-x: auto; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav class="shell" aria-label="Primary">
+        <a class="brand" href="/caffe/">Caffe</a>
+        <a href="/caffe/capabilities.html">Capabilities</a>
+        <a href="/caffe/concepts.html">Model graphs</a>
+        <a href="/caffe/usage.html">Use it</a>
+        <a href="/caffe/results.html">Results</a>
+        <a href="/caffe/architecture.html">Architecture</a>
+        <a href="https://github.com/timonvbraun/caffe">Source ↗</a>
+      </nav>
+    </header>
+    <main class="shell"><h1>Outputs that have actually run</h1>
+<p>These visualizations use checked-in execution evidence. They are not mock model outputs and they do not extend the scope of the underlying runs.</p>
+<h2>Tiny GPT learned from random initialization</h2>
+<figure class="figure">
+  <img src="assets/tiny-gpt-loss.svg" alt="Tiny GPT held-out loss fell from 5.52303 to 2.36882 during 2,000 native CUDA optimizer updates">
+  <figcaption>Held-out loss fell 57.1101% over 2,000 native CUDA updates. The chart connects the recorded initial and final evaluations; it does not invent unrecorded intermediate points.</figcaption>
+</figure>
+
+<table>
+<thead>
+<tr>
+<th>Measurement</th>
+<th style="text-align: right;">Recorded result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Parameters</td>
+<td style="text-align: right;">10,834,944</td>
+</tr>
+<tr>
+<td>Training tokens</td>
+<td style="text-align: right;">512,000</td>
+</tr>
+<tr>
+<td>Throughput</td>
+<td style="text-align: right;">820.845 tokens/s</td>
+</tr>
+<tr>
+<td>Peak process GPU memory</td>
+<td style="text-align: right;">586 MiB</td>
+</tr>
+<tr>
+<td>Updated parameter groups</td>
+<td style="text-align: right;">76 / 76</td>
+</tr>
+<tr>
+<td>Checkpoint continuation</td>
+<td style="text-align: right;">Exact</td>
+</tr>
+</tbody>
+</table>
+<p>The accepted command used seed <code>1729</code> on an NVIDIA RTX A4500. Every gradient element was checked for finiteness, and every final parameter tensor differed from initialization.</p>
+<h2>Deterministic generated bytes</h2>
+<p>The byte-level Tiny GPT received the seven-byte prompt <code>ROMEO:\n</code> and greedily generated 64 more bytes:</p>
+<pre><code class="language-text">ROMEO:
+The the the the the the the the the the the the the the the the
+</code></pre>
+<p>The recorded byte stream contains one ASCII space after the final <code>the</code>; the rendered block above omits that invisible trailing character.</p>
+<div class="token-strip" aria-label="Generated byte tokens decoded as text pieces">
+  <span>ROMEO:</span><span>↵</span><span>The</span><span>␠the</span><span>␠the</span><span>␠the</span><span>␠the</span><span>␠the</span><span>␠the</span><span>␠the</span><span>␠the</span><span>␠the</span><span>␠the</span><span>␠the</span><span>␠the</span><span>␠the</span><span>␠the</span><span>␠the␠</span>
+</div>
+
+<p>This output demonstrates deterministic native generation and checkpoint consistency for the bounded Tiny GPT. Its repetitive prose is not presented as a language-quality result.</p>
+<h2>Qwen: verified artifact flow, not text output yet</h2>
+<figure class="figure">
+  <img src="assets/qwen-progress.svg" alt="Qwen progress diagram showing conversion and strict real-weight ingestion verified, with numerical model, logits, generation, and cached decoding still under construction">
+  <figcaption>The pinned Qwen3-0.6B model has crossed deterministic conversion and real-weight-ingestion boundaries. Prompt-to-text inference has not yet crossed its acceptance boundary.</figcaption>
+</figure>
+
+<p>The real Qwen bundle run established:</p>
+<ul>
+<li>source weight SHA-256 <code>f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b</code>;</li>
+<li>exactly <strong>311</strong> config-derived BF16 tensor descriptors;</li>
+<li>manifest/index/shard hash and size agreement;</li>
+<li>complete tied embedding payload equality;</li>
+<li>exact source-derived BF16-to-FP32 bytes for selected early, late, normalization, and projection tensors;</li>
+<li>shared storage and lifetime behavior for tied embeddings;</li>
+<li>full CPU and CUDA-build regression suites.</li>
+</ul>
+<p>The next meaningful output is not a prettier ingestion report. It is full-model logits from fixed token IDs matching an independent reference, followed by deterministic native token generation.</p>
+<h2>What each output proves</h2>
+<table>
+<thead>
+<tr>
+<th>Output</th>
+<th>Proves</th>
+<th>Does not prove</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CUDA matrix checks</td>
+<td>Actual CUDA/cuBLAS numerical execution</td>
+<td>Every model operator is implemented</td>
+</tr>
+<tr>
+<td>Tiny GPT loss decrease</td>
+<td>Native training updates a decoder effectively</td>
+<td>Qwen pretrained inference works</td>
+</tr>
+<tr>
+<td>Tiny GPT generated bytes</td>
+<td>Native deterministic decoding for that model</td>
+<td>High-quality language generation</td>
+</tr>
+<tr>
+<td>Qwen byte-identical conversion</td>
+<td>Reproducible, fully inventoried model packaging</td>
+<td>Runtime logits are correct</td>
+</tr>
+<tr>
+<td>Qwen strict bundle binding</td>
+<td>Real weights can be authenticated for consistency and materialized exactly</td>
+<td>Prompt-to-text execution exists</td>
+</tr>
+<tr>
+<td>Future fixed-token logits</td>
+<td>Full numerical model parity</td>
+<td>Tokenizer/chat formatting parity</td>
+</tr>
+<tr>
+<td>Future native generation</td>
+<td>End-to-end prompt-to-text behavior</td>
+<td>Multimodal Qwen or Gemma support</td>
+</tr>
+</tbody>
+</table>
+<h2>Evidence links</h2>
+<ul>
+<li><a href="evidence/tiny-gpt-training.html">Native CUDA Tiny GPT training</a></li>
+<li><a href="evidence/qwen3-f32-ingestion.html">Qwen BF16/F32 ingestion</a></li>
+<li><a href="evidence/qwen3-bundle-ingestion.html">Strict Qwen bundle ingestion</a></li>
+<li><a href="evidence/phase0-cuda-probe.html">Phase 0 CUDA probe</a></li>
+</ul>
+<p>Every evidence page names its command, artifact identity, hardware, checks, and limitation boundary. The <a href="capabilities.html">capability map</a> is updated only when those boundaries move.</p></main>
+    <footer><div class="shell">Caffe modernization · native, inspectable, evidence before claims.</div></footer>
+  </body>
+</html>

@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0d0d0d">
+    <meta name="description" content="Caffe: a small, inspectable native runtime for training and modern model execution.">
+    <title>Conversion | Caffe</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #0d0d0d;
+        --muted: #5f665f;
+        --paper: #ffffff;
+        --soft: #f7faf8;
+        --line: rgba(13,13,13,.09);
+        --green: #16c784;
+        --green-soft: #dff9ee;
+        --blue: #2f6feb;
+        --amber: #9a6700;
+        --red: #cf222e;
+        --radius: 16px;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at 75% -5%, rgba(22,199,132,.16), transparent 27rem),
+          var(--paper);
+        font: 16px/1.65 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+      header { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.9); backdrop-filter: blur(14px); }
+      nav { min-height: 64px; display: flex; align-items: center; gap: 22px; overflow-x: auto; white-space: nowrap; }
+      nav .brand { margin-right: auto; color: var(--ink); font-weight: 700; font-size: 18px; letter-spacing: -.03em; }
+      nav a { color: #383d39; text-decoration: none; font-size: 14px; font-weight: 550; }
+      nav a:hover, a:hover { color: #0a8f5d; }
+      main { padding: 64px 0 96px; }
+      main > :first-child { margin-top: 0; }
+      h1, h2, h3 { line-height: 1.16; letter-spacing: -.035em; }
+      h1 { font-size: clamp(2.5rem, 6vw, 4.8rem); max-width: 940px; margin-bottom: 18px; }
+      h2 { font-size: clamp(1.7rem, 3.3vw, 2.55rem); margin-top: 64px; padding-top: 12px; }
+      h3 { font-size: 1.25rem; margin-top: 34px; }
+      p, li { color: #303632; }
+      a { color: #0969da; text-underline-offset: 3px; }
+      code, pre { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      code { border: 1px solid var(--line); border-radius: 6px; background: var(--soft); padding: .1rem .34rem; font-size: .9em; }
+      pre { overflow-x: auto; border: 1px solid #26312b; border-radius: 14px; padding: 20px; background: #0d1511; color: #eaf7f0; box-shadow: 0 12px 34px rgba(13,21,17,.12); }
+      pre code { border: 0; padding: 0; background: transparent; color: inherit; }
+      table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 24px 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+      th, td { border-bottom: 1px solid var(--line); padding: 12px 14px; text-align: left; vertical-align: top; }
+      th { background: var(--soft); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+      tr:last-child td { border-bottom: 0; }
+      blockquote { margin: 28px 0; padding: 18px 22px; border-left: 4px solid var(--green); border-radius: 0 12px 12px 0; background: var(--green-soft); }
+      blockquote p { margin: 0; }
+      img, svg { max-width: 100%; height: auto; }
+      .hero-kicker { display: inline-flex; border-radius: 999px; padding: 6px 12px; background: var(--green-soft); color: #08734b; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .08em; }
+      .hero-copy { max-width: 780px; font-size: 1.18rem; color: var(--muted); }
+      .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 28px 0; }
+      .card { display: block; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(255,255,255,.88); color: inherit; text-decoration: none; box-shadow: 0 2px 8px rgba(13,13,13,.025); }
+      .card:hover { border-color: rgba(22,199,132,.55); color: inherit; transform: translateY(-1px); }
+      .card strong { display: block; margin-bottom: 8px; font-size: 1.06rem; }
+      .card span { color: var(--muted); }
+      .status { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; padding: 5px 10px; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .05em; }
+      .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+      .verified { color: #08734b; background: var(--green-soft); }
+      .building { color: var(--amber); background: #fff5c2; }
+      .planned { color: #57606a; background: #eef1f4; }
+      .figure { margin: 28px 0; padding: 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
+      .figure figcaption { margin-top: 10px; color: var(--muted); font-size: 14px; }
+      .token-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--soft); }
+      .token-strip span { border-radius: 6px; padding: 5px 8px; background: white; border: 1px solid var(--line); font-family: ui-monospace, monospace; }
+      footer { border-top: 1px solid var(--line); padding: 30px 0 50px; color: var(--muted); font-size: 14px; }
+      @media (max-width: 820px) { .cards { grid-template-columns: 1fr; } nav { gap: 14px; } main { padding-top: 42px; } table { display: block; overflow-x: auto; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav class="shell" aria-label="Primary">
+        <a class="brand" href="/caffe/">Caffe</a>
+        <a href="/caffe/capabilities.html">Capabilities</a>
+        <a href="/caffe/concepts.html">Model graphs</a>
+        <a href="/caffe/usage.html">Use it</a>
+        <a href="/caffe/results.html">Results</a>
+        <a href="/caffe/architecture.html">Architecture</a>
+        <a href="https://github.com/timonvbraun/caffe">Source ↗</a>
+      </nav>
+    </header>
+    <main class="shell"><h1>Model conversion</h1>
+<p>Conversion is an offline step. It validates local checkpoint data and writes a deterministic bundle for the native runtime; it never downloads models, imports PyTorch or Transformers, executes model-repository code, or uses <code>trust_remote_code</code>.</p>
+<h2>Qwen3 text weights</h2>
+<p><code>tools/convert_qwen3.py</code> validates dense Qwen3 causal-language-model configurations and accepts the pinned <code>Qwen/Qwen3-0.6B</code> checkpoint at revision <code>c1899de289a04d12100db370d81485cdf75e47ca</code>. The source directory must contain regular, non-symlink <code>config.json</code> and <code>model.safetensors</code> files. Verify the pinned source weight SHA-256 is:</p>
+<pre><code class="language-text">f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b
+</code></pre>
+<p>Run the converter from the repository root:</p>
+<pre><code class="language-bash">python3 tools/convert_qwen3.py \
+  --source-dir /path/to/Qwen3-0.6B \
+  --output-dir /path/to/qwen3-0.6b-caffe \
+  --repository Qwen/Qwen3-0.6B \
+  --revision c1899de289a04d12100db370d81485cdf75e47ca \
+  --expected-weight-sha256 f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b
+</code></pre>
+<p>The converter validates every supported configuration field and derives the complete BF16 tensor inventory from it. The pinned checkpoint requires exactly 311 tensors. Missing, unexpected, malformed, overlapping, incorrectly typed, or incorrectly shaped tensors fail conversion. Source files are copied into private verified snapshots before conversion, and payloads are streamed into lexicographically assigned safetensors shards without numerical transformation. On supported Linux hosts publication uses an atomic no-replace rename, so an existing output path is never replaced. Repository and revision arguments are recorded as caller declarations; the supplied SHA-256 is the verified source identity.</p>
+<p>The output contains:</p>
+<ul>
+<li><code>model.json</code>: the validated model configuration;</li>
+<li><code>weights.index.json</code>: deterministic tensor-to-shard assignments;</li>
+<li><code>weights-*.safetensors</code>: identity-preserved BF16 tensor payloads, capped at 1 GiB per shard unless one tensor alone exceeds the cap;</li>
+<li><code>manifest.json</code>: source identity and hashes, converter identity, output hashes, and the complete tensor inventory.</li>
+</ul>
+<p>Converting the same source with the same arguments in different directories must produce byte-identical files. Shards can be checked with the native loader:</p>
+<pre><code class="language-bash">build/caffe inspect-safetensors /path/to/qwen3-0.6b-caffe/weights-00001-of-00002.safetensors
+</code></pre>
+<p>This conversion capability is not yet a Qwen inference support claim. Native tokenizer parity, Qwen3 operators, prefill/decode cache behavior, reference parity, and deterministic text generation remain required before the model is supported.</p>
+<h2>Experimental Qwen3 evidence-checker checkpoint</h2>
+<p><code>tools/qwen3_text_progress.py</code> preserves unfinished evidence-checking work. It is
+<strong>not an approved acceptance checker and must not be used to claim Qwen support</strong>.
+Its command-line entry point deliberately emits all seven criteria as false,
+without reading evidence, building code, or executing inference. There is no CLI
+switch to enable the draft evaluator. Native Qwen work proceeds through separately
+reviewed behavioral milestones; this draft checker is not their authority.</p>
+<p>Internal functions and their tests are retained for reassessment, not as proof
+of native model execution. Known unresolved defects are:</p>
+<ul>
+<li>a CUDA-allocating replay program can satisfy the draft's fixed-output checks;</li>
+<li>the reported GPU model name is not independently bound to the observed UUID;</li>
+<li>the isolated build does not receive authenticated source-commit metadata.</li>
+</ul>
+<p>The existing positive evaluator test mocks the runtime report and therefore does
+not exercise these trust boundaries. Passing this suite proves only the tested
+helper behavior. A separate regression ensures the public CLI cannot publish
+success even if the draft evaluator returns all true.</p>
+<p>This checkpoint preserves work; it does not advance the Qwen inference milestone.
+The product goal remains pinned real-checkpoint conversion followed by native
+C++ inference, reference parity, deterministic generation, and measured CUDA
+execution. Fixing or replacing this experimental checker is not a prerequisite
+to implementing and directly testing the missing runtime behavior.</p></main>
+    <footer><div class="shell">Caffe modernization · native, inspectable, evidence before claims.</div></footer>
+  </body>
+</html>

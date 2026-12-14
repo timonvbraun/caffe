@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0d0d0d">
+    <meta name="description" content="Caffe: a small, inspectable native runtime for training and modern model execution.">
+    <title>How to use Caffe | Caffe</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #0d0d0d;
+        --muted: #5f665f;
+        --paper: #ffffff;
+        --soft: #f7faf8;
+        --line: rgba(13,13,13,.09);
+        --green: #16c784;
+        --green-soft: #dff9ee;
+        --blue: #2f6feb;
+        --amber: #9a6700;
+        --red: #cf222e;
+        --radius: 16px;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at 75% -5%, rgba(22,199,132,.16), transparent 27rem),
+          var(--paper);
+        font: 16px/1.65 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+      header { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.9); backdrop-filter: blur(14px); }
+      nav { min-height: 64px; display: flex; align-items: center; gap: 22px; overflow-x: auto; white-space: nowrap; }
+      nav .brand { margin-right: auto; color: var(--ink); font-weight: 700; font-size: 18px; letter-spacing: -.03em; }
+      nav a { color: #383d39; text-decoration: none; font-size: 14px; font-weight: 550; }
+      nav a:hover, a:hover { color: #0a8f5d; }
+      main { padding: 64px 0 96px; }
+      main > :first-child { margin-top: 0; }
+      h1, h2, h3 { line-height: 1.16; letter-spacing: -.035em; }
+      h1 { font-size: clamp(2.5rem, 6vw, 4.8rem); max-width: 940px; margin-bottom: 18px; }
+      h2 { font-size: clamp(1.7rem, 3.3vw, 2.55rem); margin-top: 64px; padding-top: 12px; }
+      h3 { font-size: 1.25rem; margin-top: 34px; }
+      p, li { color: #303632; }
+      a { color: #0969da; text-underline-offset: 3px; }
+      code, pre { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      code { border: 1px solid var(--line); border-radius: 6px; background: var(--soft); padding: .1rem .34rem; font-size: .9em; }
+      pre { overflow-x: auto; border: 1px solid #26312b; border-radius: 14px; padding: 20px; background: #0d1511; color: #eaf7f0; box-shadow: 0 12px 34px rgba(13,21,17,.12); }
+      pre code { border: 0; padding: 0; background: transparent; color: inherit; }
+      table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 24px 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+      th, td { border-bottom: 1px solid var(--line); padding: 12px 14px; text-align: left; vertical-align: top; }
+      th { background: var(--soft); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+      tr:last-child td { border-bottom: 0; }
+      blockquote { margin: 28px 0; padding: 18px 22px; border-left: 4px solid var(--green); border-radius: 0 12px 12px 0; background: var(--green-soft); }
+      blockquote p { margin: 0; }
+      img, svg { max-width: 100%; height: auto; }
+      .hero-kicker { display: inline-flex; border-radius: 999px; padding: 6px 12px; background: var(--green-soft); color: #08734b; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .08em; }
+      .hero-copy { max-width: 780px; font-size: 1.18rem; color: var(--muted); }
+      .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 28px 0; }
+      .card { display: block; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(255,255,255,.88); color: inherit; text-decoration: none; box-shadow: 0 2px 8px rgba(13,13,13,.025); }
+      .card:hover { border-color: rgba(22,199,132,.55); color: inherit; transform: translateY(-1px); }
+      .card strong { display: block; margin-bottom: 8px; font-size: 1.06rem; }
+      .card span { color: var(--muted); }
+      .status { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; padding: 5px 10px; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .05em; }
+      .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+      .verified { color: #08734b; background: var(--green-soft); }
+      .building { color: var(--amber); background: #fff5c2; }
+      .planned { color: #57606a; background: #eef1f4; }
+      .figure { margin: 28px 0; padding: 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
+      .figure figcaption { margin-top: 10px; color: var(--muted); font-size: 14px; }
+      .token-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--soft); }
+      .token-strip span { border-radius: 6px; padding: 5px 8px; background: white; border: 1px solid var(--line); font-family: ui-monospace, monospace; }
+      footer { border-top: 1px solid var(--line); padding: 30px 0 50px; color: var(--muted); font-size: 14px; }
+      @media (max-width: 820px) { .cards { grid-template-columns: 1fr; } nav { gap: 14px; } main { padding-top: 42px; } table { display: block; overflow-x: auto; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav class="shell" aria-label="Primary">
+        <a class="brand" href="/caffe/">Caffe</a>
+        <a href="/caffe/capabilities.html">Capabilities</a>
+        <a href="/caffe/concepts.html">Model graphs</a>
+        <a href="/caffe/usage.html">Use it</a>
+        <a href="/caffe/results.html">Results</a>
+        <a href="/caffe/architecture.html">Architecture</a>
+        <a href="https://github.com/timonvbraun/caffe">Source ↗</a>
+      </nav>
+    </header>
+    <main class="shell"><h1>Build, inspect, run, train, and convert</h1>
+<p>All commands below run from the repository root. Generated builds, checkpoints, weights, and converted bundles should stay outside Git.</p>
+<h2>1. Build the CPU runtime</h2>
+<pre><code class="language-sh">cmake -S . -B build-cpu -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-cpu
+ctest --test-dir build-cpu --output-on-failure
+</code></pre>
+<p>Install the library, public headers, CMake package, and CLI:</p>
+<pre><code class="language-sh">cmake --install build-cpu --prefix &quot;$PWD/build-cpu/install&quot;
+build-cpu/install/bin/caffe --version
+</code></pre>
+<h2>2. Build for the RTX A4500 CUDA host</h2>
+<p>CUDA 12 on the recorded host uses GCC/G++ 12 rather than the default GCC 13:</p>
+<pre><code class="language-sh">CC=/usr/bin/gcc-12 \
+CXX=/usr/bin/g++-12 \
+CUDAHOSTCXX=/usr/bin/g++-12 \
+CUDACXX=/usr/local/cuda-12.0/bin/nvcc \
+  cmake -S . -B build-cuda -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCAFFE_ENABLE_CUDA=ON \
+    -DCAFFE_CUDA_ARCHITECTURES=86
+cmake --build build-cuda
+ctest --test-dir build-cuda --output-on-failure
+</code></pre>
+<p>The CUDA tests copy numerical results back and compare them with independent CPU expectations. Unsupported CUDA operations fail instead of falling back silently.</p>
+<h2>3. Inspect a declarative graph</h2>
+<pre><code class="language-sh">build-cpu/caffe inspect tests/fixtures/add_graph.json
+</code></pre>
+<p>The inspector validates schema version, names, layer order, inputs, outputs, attributes, and graph topology before execution.</p>
+<h2>4. Execute a graph and inspect intermediates</h2>
+<pre><code class="language-sh">build-cpu/caffe run tests/fixtures/intermediate_graph.json \
+  --backend cpu \
+  --input left=1,2,3 \
+  --input right=4,5,6 \
+  --inspect sum
+</code></pre>
+<p>Use <code>--backend cuda</code> with the CUDA build to request CUDA execution explicitly. Inputs and exact graph shapes must agree; malformed values and unsupported operations are errors. Run <code>build-cpu/caffe</code> without arguments for the exact CLI usage accepted by the current checkout.</p>
+<h2>5. Reproduce the bounded Tiny GPT training command</h2>
+<p>The accepted run used a pinned Tiny Shakespeare corpus and wrote its large checkpoint outside Git:</p>
+<pre><code class="language-sh">build-cuda/caffe train tiny-gpt \
+  --corpus /data/timonbraun/model-cache/caffe-data/tinyshakespeare-370cbcd4.txt \
+  --checkpoint /data/timonbraun/model-cache/caffe-data/tiny-gpt.ckpt \
+  --updates 2000 --batch-size 1 --seed 1729 \
+  --evaluation-batches 8 --max-new-tokens 64 --backend cuda
+</code></pre>
+<p>The command prints losses, gradient/update checks, throughput, generated token IDs, and escaped generated bytes. The implementation also reloads the checkpoint and verifies exact next-step continuation. See <a href="evidence/tiny-gpt-training.html">the accepted run</a>.</p>
+<h2>6. Convert pinned Qwen3-0.6B weights offline</h2>
+<p>First verify that the local source is the pinned artifact. The expected <code>model.safetensors</code> SHA-256 is:</p>
+<pre><code class="language-text">f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b
+</code></pre>
+<p>Convert without importing Torch or Transformers and without executing repository code:</p>
+<pre><code class="language-sh">python3 tools/convert_qwen3.py \
+  --source-dir /path/to/Qwen3-0.6B \
+  --output-dir /path/to/qwen3-0.6b-caffe \
+  --repository Qwen/Qwen3-0.6B \
+  --revision c1899de289a04d12100db370d81485cdf75e47ca \
+  --expected-weight-sha256 \
+    f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b
+</code></pre>
+<p>To establish deterministic conversion, run it twice with two <strong>non-existent output paths</strong> whose parent directories already exist, then compare every output hash. The converter deliberately refuses an output path that already exists—even when that directory is empty.</p>
+<h2>7. Inspect or consume the converted bundle</h2>
+<p>Inspect a shard directly:</p>
+<pre><code class="language-sh">build-cpu/caffe inspect-safetensors \
+  /path/to/qwen3-0.6b-caffe/weights-00001-of-00002.safetensors
+</code></pre>
+<p>Consume the strict bundle from native C++:</p>
+<pre><code class="language-cpp">#include &lt;caffe/models/qwen3.hpp&gt;
+
+caffe::Qwen3Bundle bundle =
+    caffe::Qwen3Bundle::open(&quot;/path/to/qwen3-0.6b-caffe&quot;);
+
+for (const auto&amp; tensor : bundle.tensors()) {
+  // Names, BF16 dtypes, shapes, shard offsets, and manifest/index
+  // agreement were validated before open() returned.
+}
+
+caffe::Blob query_weight = bundle.load_f32_cpu(
+    &quot;model.layers.0.self_attn.q_proj.weight&quot;);
+</code></pre>
+<p><code>open()</code> verifies the complete 311-tensor inventory, config-derived shapes and dtypes, shard/index/manifest agreement, file hashes and sizes, and tied-embedding payload equality. <code>load_f32_cpu()</code> lazily expands BF16 exactly into an owned CPU FP32 <code>Blob</code>. Repeated loads and tied names share storage.</p>
+<p>This is <strong>real-weight ingestion</strong>, not Qwen inference. There is no supported <code>caffe generate qwen3</code> command yet. That command will be documented only after native logits, tokenizer parity, generation, and KV-cache behavior have run against the pinned model.</p>
+<h2>8. Link Caffe from another CMake project</h2>
+<p>After installation:</p>
+<pre><code class="language-cmake">find_package(Caffe CONFIG REQUIRED)
+add_executable(my_native_model main.cpp)
+target_link_libraries(my_native_model PRIVATE Caffe::caffe)
+</code></pre>
+<p>Use public <code>Blob</code>, backend, layer, <code>Net</code>, solver, safetensors, and model-bundle headers. Runtime Python is not required.</p>
+<h2>Failure behavior to expect</h2>
+<p>Caffe intentionally fails closed on:</p>
+<ul>
+<li>unknown graph schema versions or attributes;</li>
+<li>unresolved names, aliases, or cycles;</li>
+<li>unsupported dtype/layout/backend combinations;</li>
+<li>malformed or overlapping safetensors ranges;</li>
+<li>incomplete, rehashed-but-inconsistent, or shape-invalid bundles;</li>
+<li>unexpected model tensors or tokenizer metadata;</li>
+<li>implicit CPU fallback for CUDA requests.</li>
+</ul>
+<p>If an operation is not listed in <a href="capabilities.html">capabilities</a>, treat it as unsupported until an actual command and evidence page say otherwise.</p></main>
+    <footer><div class="shell">Caffe modernization · native, inspectable, evidence before claims.</div></footer>
+  </body>
+</html>

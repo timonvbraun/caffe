@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0d0d0d">
+    <meta name="description" content="Caffe: a small, inspectable native runtime for training and modern model execution.">
+    <title>Model graphs — the deterministic prototxt idea | Caffe</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #0d0d0d;
+        --muted: #5f665f;
+        --paper: #ffffff;
+        --soft: #f7faf8;
+        --line: rgba(13,13,13,.09);
+        --green: #16c784;
+        --green-soft: #dff9ee;
+        --blue: #2f6feb;
+        --amber: #9a6700;
+        --red: #cf222e;
+        --radius: 16px;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at 75% -5%, rgba(22,199,132,.16), transparent 27rem),
+          var(--paper);
+        font: 16px/1.65 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+      header { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.9); backdrop-filter: blur(14px); }
+      nav { min-height: 64px; display: flex; align-items: center; gap: 22px; overflow-x: auto; white-space: nowrap; }
+      nav .brand { margin-right: auto; color: var(--ink); font-weight: 700; font-size: 18px; letter-spacing: -.03em; }
+      nav a { color: #383d39; text-decoration: none; font-size: 14px; font-weight: 550; }
+      nav a:hover, a:hover { color: #0a8f5d; }
+      main { padding: 64px 0 96px; }
+      main > :first-child { margin-top: 0; }
+      h1, h2, h3 { line-height: 1.16; letter-spacing: -.035em; }
+      h1 { font-size: clamp(2.5rem, 6vw, 4.8rem); max-width: 940px; margin-bottom: 18px; }
+      h2 { font-size: clamp(1.7rem, 3.3vw, 2.55rem); margin-top: 64px; padding-top: 12px; }
+      h3 { font-size: 1.25rem; margin-top: 34px; }
+      p, li { color: #303632; }
+      a { color: #0969da; text-underline-offset: 3px; }
+      code, pre { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      code { border: 1px solid var(--line); border-radius: 6px; background: var(--soft); padding: .1rem .34rem; font-size: .9em; }
+      pre { overflow-x: auto; border: 1px solid #26312b; border-radius: 14px; padding: 20px; background: #0d1511; color: #eaf7f0; box-shadow: 0 12px 34px rgba(13,21,17,.12); }
+      pre code { border: 0; padding: 0; background: transparent; color: inherit; }
+      table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 24px 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+      th, td { border-bottom: 1px solid var(--line); padding: 12px 14px; text-align: left; vertical-align: top; }
+      th { background: var(--soft); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+      tr:last-child td { border-bottom: 0; }
+      blockquote { margin: 28px 0; padding: 18px 22px; border-left: 4px solid var(--green); border-radius: 0 12px 12px 0; background: var(--green-soft); }
+      blockquote p { margin: 0; }
+      img, svg { max-width: 100%; height: auto; }
+      .hero-kicker { display: inline-flex; border-radius: 999px; padding: 6px 12px; background: var(--green-soft); color: #08734b; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .08em; }
+      .hero-copy { max-width: 780px; font-size: 1.18rem; color: var(--muted); }
+      .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 28px 0; }
+      .card { display: block; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(255,255,255,.88); color: inherit; text-decoration: none; box-shadow: 0 2px 8px rgba(13,13,13,.025); }
+      .card:hover { border-color: rgba(22,199,132,.55); color: inherit; transform: translateY(-1px); }
+      .card strong { display: block; margin-bottom: 8px; font-size: 1.06rem; }
+      .card span { color: var(--muted); }
+      .status { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; padding: 5px 10px; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .05em; }
+      .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+      .verified { color: #08734b; background: var(--green-soft); }
+      .building { color: var(--amber); background: #fff5c2; }
+      .planned { color: #57606a; background: #eef1f4; }
+      .figure { margin: 28px 0; padding: 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
+      .figure figcaption { margin-top: 10px; color: var(--muted); font-size: 14px; }
+      .token-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--soft); }
+      .token-strip span { border-radius: 6px; padding: 5px 8px; background: white; border: 1px solid var(--line); font-family: ui-monospace, monospace; }
+      footer { border-top: 1px solid var(--line); padding: 30px 0 50px; color: var(--muted); font-size: 14px; }
+      @media (max-width: 820px) { .cards { grid-template-columns: 1fr; } nav { gap: 14px; } main { padding-top: 42px; } table { display: block; overflow-x: auto; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav class="shell" aria-label="Primary">
+        <a class="brand" href="/caffe/">Caffe</a>
+        <a href="/caffe/capabilities.html">Capabilities</a>
+        <a href="/caffe/concepts.html">Model graphs</a>
+        <a href="/caffe/usage.html">Use it</a>
+        <a href="/caffe/results.html">Results</a>
+        <a href="/caffe/architecture.html">Architecture</a>
+        <a href="https://github.com/timonvbraun/caffe">Source ↗</a>
+      </nav>
+    </header>
+    <main class="shell"><h1>Is Qwen a deterministic “prototxt”?</h1>
+<p><strong>Conceptually, yes. Literally, no.</strong></p>
+<p>Historical Caffe used protobuf text files—usually called <code>prototxt</code>—to describe a network as named layers, their inputs and outputs, parameters, and attributes. That readable, declarative role is worth preserving.</p>
+<p>Modern Caffe uses <strong>strict, versioned JSON</strong> for that role instead of protobuf text syntax. A Qwen model can therefore be described as the modern deterministic equivalent of a prototxt: an expanded, inspectable graph whose bytes are reproducible from pinned inputs.</p>
+<blockquote>
+<p>A more precise phrase is <strong>deterministic declarative model graph</strong>. “Deterministic prototxt” is a useful analogy, but it must not imply that the runtime accepts historical <code>.prototxt</code> files or that a graph alone contains the whole model.</p>
+</blockquote>
+<h2>What the graph does—and does not—contain</h2>
+<p>The graph describes computation:</p>
+<ul>
+<li>ordered, named layers;</li>
+<li>named blobs flowing between layers;</li>
+<li>parameter references;</li>
+<li>exact operation attributes;</li>
+<li>explicit outputs and inspectable intermediate values.</li>
+</ul>
+<p>A reproducible Qwen model also needs a pinned <strong>bundle</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Artifact</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>graph.json</code></td>
+<td>Expanded computation and parameter references</td>
+</tr>
+<tr>
+<td><code>model.json</code></td>
+<td>Architecture dimensions and supported model envelope</td>
+</tr>
+<tr>
+<td><code>weights.index.json</code></td>
+<td>Every tensor's shard assignment</td>
+</tr>
+<tr>
+<td><code>weights-*.safetensors</code></td>
+<td>Immutable tensor payloads</td>
+</tr>
+<tr>
+<td><code>tokenizer/</code></td>
+<td>Pinned vocabulary, merges, special tokens, and prompt behavior</td>
+</tr>
+<tr>
+<td><code>manifest.json</code></td>
+<td>Source revision, hashes, inventory, converter identity, and output hashes</td>
+</tr>
+</tbody>
+</table>
+<p>The pair—<strong>declarative graph plus verified bundle</strong>—is the useful modern analogue of historical <code>prototxt + caffemodel</code>, with the tokenizer and provenance made explicit rather than implicit.</p>
+<h2>Worked Qwen example</h2>
+<p>The following is an illustrative excerpt of the intended expanded representation for one Qwen3 decoder block. The exact Qwen operation types shown here are still under implementation; this is a design example, not a currently executable support claim.</p>
+<pre><code class="language-json">{
+  &quot;schema_version&quot;: 1,
+  &quot;name&quot;: &quot;qwen3-0.6b&quot;,
+  &quot;inputs&quot;: {
+    &quot;token_ids&quot;: {&quot;dtype&quot;: &quot;i64&quot;, &quot;shape&quot;: [1, &quot;sequence&quot;]},
+    &quot;positions&quot;: {&quot;dtype&quot;: &quot;i64&quot;, &quot;shape&quot;: [1, &quot;sequence&quot;]}
+  },
+  &quot;layers&quot;: [
+    {
+      &quot;name&quot;: &quot;token_embedding&quot;,
+      &quot;type&quot;: &quot;Embedding&quot;,
+      &quot;bottom&quot;: [&quot;token_ids&quot;],
+      &quot;top&quot;: [&quot;hidden.0&quot;],
+      &quot;params&quot;: {&quot;weight&quot;: &quot;model.embed_tokens.weight&quot;}
+    },
+    {
+      &quot;name&quot;: &quot;block.0.input_norm&quot;,
+      &quot;type&quot;: &quot;RMSNorm&quot;,
+      &quot;bottom&quot;: [&quot;hidden.0&quot;],
+      &quot;top&quot;: [&quot;block.0.normalized&quot;],
+      &quot;params&quot;: {&quot;weight&quot;: &quot;model.layers.0.input_layernorm.weight&quot;},
+      &quot;attrs&quot;: {&quot;epsilon&quot;: 0.000001}
+    },
+    {
+      &quot;name&quot;: &quot;block.0.attention&quot;,
+      &quot;type&quot;: &quot;GroupedQueryAttention&quot;,
+      &quot;bottom&quot;: [&quot;block.0.normalized&quot;, &quot;positions&quot;],
+      &quot;top&quot;: [&quot;block.0.attention_output&quot;],
+      &quot;params&quot;: {
+        &quot;query&quot;: &quot;model.layers.0.self_attn.q_proj.weight&quot;,
+        &quot;key&quot;: &quot;model.layers.0.self_attn.k_proj.weight&quot;,
+        &quot;value&quot;: &quot;model.layers.0.self_attn.v_proj.weight&quot;,
+        &quot;output&quot;: &quot;model.layers.0.self_attn.o_proj.weight&quot;,
+        &quot;query_norm&quot;: &quot;model.layers.0.self_attn.q_norm.weight&quot;,
+        &quot;key_norm&quot;: &quot;model.layers.0.self_attn.k_norm.weight&quot;
+      },
+      &quot;attrs&quot;: {
+        &quot;query_heads&quot;: 16,
+        &quot;key_value_heads&quot;: 8,
+        &quot;head_dimension&quot;: 128,
+        &quot;rope_theta&quot;: 1000000
+      }
+    },
+    {
+      &quot;name&quot;: &quot;block.0.attention_residual&quot;,
+      &quot;type&quot;: &quot;Add&quot;,
+      &quot;bottom&quot;: [&quot;hidden.0&quot;, &quot;block.0.attention_output&quot;],
+      &quot;top&quot;: [&quot;block.0.post_attention&quot;]
+    },
+    {
+      &quot;name&quot;: &quot;block.0.post_attention_norm&quot;,
+      &quot;type&quot;: &quot;RMSNorm&quot;,
+      &quot;bottom&quot;: [&quot;block.0.post_attention&quot;],
+      &quot;top&quot;: [&quot;block.0.mlp_input&quot;],
+      &quot;params&quot;: {&quot;weight&quot;: &quot;model.layers.0.post_attention_layernorm.weight&quot;},
+      &quot;attrs&quot;: {&quot;epsilon&quot;: 0.000001}
+    },
+    {
+      &quot;name&quot;: &quot;block.0.mlp&quot;,
+      &quot;type&quot;: &quot;SwiGLU&quot;,
+      &quot;bottom&quot;: [&quot;block.0.mlp_input&quot;],
+      &quot;top&quot;: [&quot;block.0.mlp_output&quot;],
+      &quot;params&quot;: {
+        &quot;gate&quot;: &quot;model.layers.0.mlp.gate_proj.weight&quot;,
+        &quot;up&quot;: &quot;model.layers.0.mlp.up_proj.weight&quot;,
+        &quot;down&quot;: &quot;model.layers.0.mlp.down_proj.weight&quot;
+      }
+    },
+    {
+      &quot;name&quot;: &quot;block.0.output&quot;,
+      &quot;type&quot;: &quot;Add&quot;,
+      &quot;bottom&quot;: [&quot;block.0.post_attention&quot;, &quot;block.0.mlp_output&quot;],
+      &quot;top&quot;: [&quot;hidden.1&quot;]
+    }
+  ],
+  &quot;outputs&quot;: [&quot;hidden.1&quot;]
+}
+</code></pre>
+<p>The full graph expands this pattern through all 28 decoder blocks, then applies final RMS normalization and a vocabulary projection tied to the token embedding storage.</p>
+<h2>Why “deterministic” matters</h2>
+<p>A deterministic model description means:</p>
+<ol>
+<li>The source model repository and revision are pinned.</li>
+<li>Every consumed config field is validated.</li>
+<li>Layer and tensor names have one canonical ordering.</li>
+<li>Numeric attributes use canonical representations.</li>
+<li>Unknown fields, missing tensors, and unsupported transforms fail closed.</li>
+<li>Conversion in separate directories produces byte-identical output.</li>
+<li>The manifest records hashes for every resulting artifact.</li>
+</ol>
+<p>It does <strong>not</strong> mean every GPU execution is automatically bit-identical across hardware and toolchains. Runtime determinism has its own contract: fixed kernels, explicit seeds, defined tolerances where bit equality is not available, and checked output evidence.</p>
+<h2>Why JSON rather than literal prototxt</h2>
+<ul>
+<li>No protobuf runtime is required to inspect or execute a model.</li>
+<li>Strict schemas make unknown versions and attributes explicit errors.</li>
+<li>Deterministic serialization and hashing are straightforward.</li>
+<li>Model converters can generate a fully expanded graph without becoming a runtime dependency.</li>
+<li>Parameters, tokenizer artifacts, and provenance remain separate, inspectable data.</li>
+</ul>
+<p>Historical <code>.prototxt</code> and <code>.caffemodel</code> files are handled only by bounded offline migration tools where required—such as the pinned AlexNet migration oracle. They are not the native runtime format.</p>
+<h2>Inspectability in practice</h2>
+<p>A graph is useful only if the runtime preserves its names. Caffe's native execution model therefore exposes named intermediate blobs and keeps backend selection separate from layer semantics. The intended Qwen debugging workflow is:</p>
+<pre><code class="language-text">fixed token IDs
+  → token embedding
+  → block.0 normalized input
+  → block.0 Q/K/V and attention output
+  → selected later block states
+  → final normalized state
+  → logits
+</code></pre>
+<p>Each boundary can be compared with an independent reference before text decoding is added. This is the same practical virtue that made prototxt valuable: the model is a sequence of named, inspectable transformations rather than one opaque engine call.</p></main>
+    <footer><div class="shell">Caffe modernization · native, inspectable, evidence before claims.</div></footer>
+  </body>
+</html>

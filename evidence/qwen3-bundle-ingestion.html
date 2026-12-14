@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0d0d0d">
+    <meta name="description" content="Caffe: a small, inspectable native runtime for training and modern model execution.">
+    <title>Qwen3 Bundle Ingestion | Caffe</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #0d0d0d;
+        --muted: #5f665f;
+        --paper: #ffffff;
+        --soft: #f7faf8;
+        --line: rgba(13,13,13,.09);
+        --green: #16c784;
+        --green-soft: #dff9ee;
+        --blue: #2f6feb;
+        --amber: #9a6700;
+        --red: #cf222e;
+        --radius: 16px;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background:
+          radial-gradient(circle at 75% -5%, rgba(22,199,132,.16), transparent 27rem),
+          var(--paper);
+        font: 16px/1.65 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .shell { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+      header { position: sticky; top: 0; z-index: 10; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.9); backdrop-filter: blur(14px); }
+      nav { min-height: 64px; display: flex; align-items: center; gap: 22px; overflow-x: auto; white-space: nowrap; }
+      nav .brand { margin-right: auto; color: var(--ink); font-weight: 700; font-size: 18px; letter-spacing: -.03em; }
+      nav a { color: #383d39; text-decoration: none; font-size: 14px; font-weight: 550; }
+      nav a:hover, a:hover { color: #0a8f5d; }
+      main { padding: 64px 0 96px; }
+      main > :first-child { margin-top: 0; }
+      h1, h2, h3 { line-height: 1.16; letter-spacing: -.035em; }
+      h1 { font-size: clamp(2.5rem, 6vw, 4.8rem); max-width: 940px; margin-bottom: 18px; }
+      h2 { font-size: clamp(1.7rem, 3.3vw, 2.55rem); margin-top: 64px; padding-top: 12px; }
+      h3 { font-size: 1.25rem; margin-top: 34px; }
+      p, li { color: #303632; }
+      a { color: #0969da; text-underline-offset: 3px; }
+      code, pre { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      code { border: 1px solid var(--line); border-radius: 6px; background: var(--soft); padding: .1rem .34rem; font-size: .9em; }
+      pre { overflow-x: auto; border: 1px solid #26312b; border-radius: 14px; padding: 20px; background: #0d1511; color: #eaf7f0; box-shadow: 0 12px 34px rgba(13,21,17,.12); }
+      pre code { border: 0; padding: 0; background: transparent; color: inherit; }
+      table { width: 100%; border-collapse: separate; border-spacing: 0; margin: 24px 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+      th, td { border-bottom: 1px solid var(--line); padding: 12px 14px; text-align: left; vertical-align: top; }
+      th { background: var(--soft); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+      tr:last-child td { border-bottom: 0; }
+      blockquote { margin: 28px 0; padding: 18px 22px; border-left: 4px solid var(--green); border-radius: 0 12px 12px 0; background: var(--green-soft); }
+      blockquote p { margin: 0; }
+      img, svg { max-width: 100%; height: auto; }
+      .hero-kicker { display: inline-flex; border-radius: 999px; padding: 6px 12px; background: var(--green-soft); color: #08734b; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .08em; }
+      .hero-copy { max-width: 780px; font-size: 1.18rem; color: var(--muted); }
+      .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 28px 0; }
+      .card { display: block; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(255,255,255,.88); color: inherit; text-decoration: none; box-shadow: 0 2px 8px rgba(13,13,13,.025); }
+      .card:hover { border-color: rgba(22,199,132,.55); color: inherit; transform: translateY(-1px); }
+      .card strong { display: block; margin-bottom: 8px; font-size: 1.06rem; }
+      .card span { color: var(--muted); }
+      .status { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; padding: 5px 10px; font: 600 12px/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .05em; }
+      .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+      .verified { color: #08734b; background: var(--green-soft); }
+      .building { color: var(--amber); background: #fff5c2; }
+      .planned { color: #57606a; background: #eef1f4; }
+      .figure { margin: 28px 0; padding: 22px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--soft); }
+      .figure figcaption { margin-top: 10px; color: var(--muted); font-size: 14px; }
+      .token-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--soft); }
+      .token-strip span { border-radius: 6px; padding: 5px 8px; background: white; border: 1px solid var(--line); font-family: ui-monospace, monospace; }
+      footer { border-top: 1px solid var(--line); padding: 30px 0 50px; color: var(--muted); font-size: 14px; }
+      @media (max-width: 820px) { .cards { grid-template-columns: 1fr; } nav { gap: 14px; } main { padding-top: 42px; } table { display: block; overflow-x: auto; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <nav class="shell" aria-label="Primary">
+        <a class="brand" href="/caffe/">Caffe</a>
+        <a href="/caffe/capabilities.html">Capabilities</a>
+        <a href="/caffe/concepts.html">Model graphs</a>
+        <a href="/caffe/usage.html">Use it</a>
+        <a href="/caffe/results.html">Results</a>
+        <a href="/caffe/architecture.html">Architecture</a>
+        <a href="https://github.com/timonvbraun/caffe">Source ↗</a>
+      </nav>
+    </header>
+    <main class="shell"><h1>Native Qwen3Bundle ingestion (bounded stage02)</h1>
+<p>Scope: converter-v1 dense Qwen3 bundle validation and lazy CPU FP32 binding,
+not model inference. Implemented on <code>master</code> over
+<code>d1675444fc4ee1861c4aa815b52dddee1f4a5274</code>. The initial delegated execution record
+below was produced before review. The continuation subsequently reran both full
+suites (54 CPU and 90 CUDA-build tests, all passing) and obtained independent
+Astra review in session <code>20261213_044136_75d765</code>, with actual provider/model
+verified as <code>openai-codex/gpt-6-astra</code>. No blocking logic or security defects were
+found. External stage admission remains the independent controller's decision.</p>
+<p>Session identity: <code>openai-codex/gpt-6-astra</code> (Codex OAuth invocation). No additional
+workers, downloads, model execution, scheduler/config changes, or frozen-verifier
+source edits were performed.</p>
+<h2>Native behavior</h2>
+<p><code>caffe::Qwen3Bundle</code> exposes <code>open(directory)</code>, <code>tensors()</code>, and
+<code>load_f32_cpu(name)</code> through the installed <code>caffe/models/qwen3.hpp</code> header and
+ordinary root-build library. Open validates all JSON schemas and configuration
+fields, derives the full inventory (including Q width independent of hidden
+width), checks BF16 shapes/dtypes/ranges, index mapping/total size, manifest
+descriptors/layout/transforms, and all output SHA-256/size records. Duplicate
+JSON keys, unsafe shard filenames, final-component symlinks, unsupported
+configuration, missing/extra tensors, and nonempty serialized aliases/transforms
+fail closed. Provenance strings do not authorize a bundle or require source
+files at runtime.</p>
+<p>The existing bounded native JSON parser and SHA-256 implementation are shared;
+hashing now reads through a bounded 64 KiB callback. Shard integrity checks and
+lazy reads use the same retained file descriptors. Both stored tied BF16
+payloads are compared completely in bounded chunks before open succeeds. No
+FP32 weights are allocated at open. Loads use existing exact BF16 expansion and
+cache one owned CPU FP32 allocation per physical parameter, with both tied
+names sharing storage. Repeat loads and bundle copies share that cache; returned
+Blobs survive owner destruction. Files must remain immutable during use. The
+manifest is unsigned consistency data, not an authentication mechanism.</p>
+<h2>Observed red/green sequence</h2>
+<p>Initial frozen baseline:</p>
+<pre><code class="language-sh">python3 -B /home/timonbraun/.hermes/scripts/caffe_acceptance/stage02/probe.py
+</code></pre>
+<p>Exit 0 produced <code>hermes.progress.v1</code> with all twelve criteria false. Exit 0 alone
+is not acceptance.</p>
+<p>Product test command, repeated after each slice:</p>
+<pre><code class="language-sh">cmake --build build --target qwen3_bundle_test -j4
+ctest --test-dir build -R '^qwen3_bundle$' --output-on-failure
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Added test</th>
+<th>Observed intended red</th>
+<th>Subsequent green</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Native inventory</td>
+<td><code>Qwen3Bundle API absent</code>, CTest exit 8</td>
+<td>API/index/shard inventory</td>
+</tr>
+<tr>
+<td>Every tiny FP32 binding, unknown name, tied cache/lifetime</td>
+<td>Link exit 2: undefined <code>Qwen3Bundle::load_f32_cpu</code></td>
+<td>Exact bits, cache/address/mutation/lifetime</td>
+</tr>
+<tr>
+<td>Unsupported activation</td>
+<td><code>unsupported GELU was accepted at open</code>, exit 8</td>
+<td>Strict configuration validation</td>
+</tr>
+<tr>
+<td>Same-count wrong Q projection shape</td>
+<td><code>wrong projection shape with equal element count was accepted at open</code>, exit 8</td>
+<td>Config-derived inventory/shape/dtype/index checks</td>
+</tr>
+<tr>
+<td>Unhashed model edit</td>
+<td><code>unhashed model edit was accepted at open</code>, exit 8</td>
+<td>Model/index/shard output integrity</td>
+</tr>
+<tr>
+<td>Serialized alias declaration</td>
+<td><code>unsupported manifest alias was accepted at open</code>, exit 8</td>
+<td>Manifest schema/descriptors/declarations</td>
+</tr>
+<tr>
+<td>Rehashed unequal tied payload</td>
+<td><code>unequal tied payload with valid hash was accepted at open</code>, exit 8</td>
+<td>Full stored-payload equality at open</td>
+</tr>
+</tbody>
+</table>
+<p>Additional repository regression cases cover configuration types/bounds,
+manifest/index mutations, same-width F16, duplicate JSON, path traversal,
+symlinks, cross-shard ties larger than a comparison chunk, repeat-load cache
+across bundle copies, and SHA-256 padding/64 KiB boundaries against hashlib.
+These are synthetic regression tests, not real-model acceptance.</p>
+<h2>Frozen execution</h2>
+<p>The admitted-path post-implementation foreground run exceeded the terminal's
+600-second overall limit after progressing into real checks. A separate process
+was also executing that admitted path and sharing its log; its output was not
+used as the completed result. The contract's unchanged authoring-path probe was
+then run to completion with its separate build/log directory:</p>
+<pre><code class="language-sh">python3 -B /home/timonbraun/.hermes/caffe-acceptance/stage02/probe.py --self-test
+python3 -B /home/timonbraun/.hermes/caffe-acceptance/stage02/probe.py
+</code></pre>
+<p>Self-test exit 0: independent fixture/parser positives and negatives; native
+legacy BF16 bytes, missing-name and truncated-header tests passed. The self-test
+explicitly reports harness coverage, not Qwen3 acceptance.</p>
+<p>The first completed run passed eleven criteria; <code>real_tied_alias</code> was false
+because its two full bundle opens exceeded the frozen 180-second consumer
+timeout. No alias mismatch was reported. Refactoring the shared SHA-256 inner
+loop to raw fixed arrays (avoiding unoptimized <code>std::array</code> indexing calls)
+preserved all hashing and validation. A 64 MiB native hash fell from 4.649 s to
+1.293 s; both matched hashlib exactly:
+<code>98dc891b284e4d84ac25b0c0a24fdbe39a7f0dbd643ad5e8aa06e02fc6258254</code>.
+Neither probe deadlines nor compiler options were changed.</p>
+<p>The final full probe exited 0 with <strong>all twelve criteria true</strong>:</p>
+<pre><code class="language-json">{
+  &quot;criteria&quot;: {
+    &quot;real_f32_binding&quot;: true,
+    &quot;real_inventory&quot;: true,
+    &quot;real_tied_alias&quot;: true,
+    &quot;reject_config_schema&quot;: true,
+    &quot;reject_inventory_names&quot;: true,
+    &quot;reject_manifest_index&quot;: true,
+    &quot;reject_output_hash_size&quot;: true,
+    &quot;reject_shapes_dtypes&quot;: true,
+    &quot;reject_unequal_tied_weights&quot;: true,
+    &quot;tiny_f32_binding&quot;: true,
+    &quot;tiny_inventory&quot;: true,
+    &quot;tiny_tied_alias&quot;: true
+  },
+  &quot;schema&quot;: &quot;hermes.progress.v1&quot;
+}
+</code></pre>
+<p>The frozen oracle verified all 311 real tensor descriptors and pinned
+source/bundle hashes; complete source-derived FP32 bytes for layer-0 k_proj,
+layer-27 q_norm, k_norm and down_proj, and final norm; and real tied-storage
+address/mutation/lifetime plus source-derived sample bytes. Full source embedding
+payload equality is independently checked by the oracle. Native commands and
+exception diagnostics are retained in its <code>build/probe.log</code>.</p>
+<p>Real inputs are the existing <code>qwen3-0.6b-caffe-a</code> bundle and pinned
+<code>Qwen3-0.6B-c1899de289a04d12100db370d81485cdf75e47ca</code> source under
+<code>/data/timonbraun/model-cache</code>. Source weights SHA-256:
+<code>f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b</code>.</p>
+<p>Artifact SHA-256 values for this run:</p>
+<table>
+<thead>
+<tr>
+<th>Artifact</th>
+<th>SHA-256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Frozen stage02 probe.py</td>
+<td><code>b1d3a368b5eb6295555f7f8bafbc790efaba277a3f436b2c2e31bd83c3e94695</code></td>
+</tr>
+<tr>
+<td>Frozen consumer.cpp</td>
+<td><code>14ede45dd6729bd593da3b111dcaa6ce19f3d831c8a60cf366e9150aecabc93e</code></td>
+</tr>
+<tr>
+<td>Frozen pins.json</td>
+<td><code>3eece9ca9c92b51f258a8ea446bb4e97518cea885ca5ad43a5009ed93c4be763</code></td>
+</tr>
+<tr>
+<td>Linked authoring-path native consumer (final pass)</td>
+<td><code>a344002e34c1f2ae1677e42814f6797b031f293b7743aa731ac0fa9b855c66f6</code></td>
+</tr>
+</tbody>
+</table>
+<h2>Full suites and packaging</h2>
+<pre><code class="language-sh">cmake -S . -B build
+cmake --build build -j4
+ctest --test-dir build --output-on-failure -j4
+cmake --build build-cuda -j4
+ctest --test-dir build-cuda --output-on-failure -j4
+cmake --install build --prefix &quot;$PWD/build/stage02-install&quot;
+git diff --check
+</code></pre>
+<p>All commands exited 0. CPU-only: <strong>54/54</strong> CTests; CUDA build: <strong>90/90</strong> CTests,
+including existing safetensors FP32 CPU/CUDA consumption tests and the new
+bundle regression. The installed header/library were checked. CPU uses GCC
+13.3.0 with the existing default build configuration; CUDA uses GCC 12.4.0,
+CUDA 12.0 and Release configuration. GPU: NVIDIA RTX A4500, 20,470 MiB,
+driver 550.144.03. Logs: <code>build/stage02-build.log</code>, <code>build/stage02-ctest.log</code>,
+<code>build-cuda/stage02-build.log</code>, and <code>build-cuda/stage02-ctest.log</code> (untracked).</p>
+<p>No Qwen operators, tokenizer, intermediates/logits, generation, or successor
+stage were implemented. No inference throughput or model-support claim follows
+from successful ingestion.</p></main>
+    <footer><div class="shell">Caffe modernization · native, inspectable, evidence before claims.</div></footer>
+  </body>
+</html>
